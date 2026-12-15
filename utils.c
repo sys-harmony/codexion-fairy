@@ -642,28 +642,74 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	free(w);
 }
 
-/* A line of the simulation in the output */
-static int	has_log_line(const char *out) {
-	const char	*what;
-	long		ts;
-	int			id;
+/* ************************************************************************** */
+/*                    a log that is not quite the subject's                   */
+/* ************************************************************************** */
 
-	for (const char *l = out; *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : l + strlen(l))
-		if (parse_line(l, strcspn(l, "\n"), &ts, &id, &what))
-			return 1;
-	return 0;
+/* The next line of a text, without its colour codes ("\e[1;92m"), in line:
+ * returns its length there, -1 if it held nothing but codes, -2 at the end. */
+static int	plain_line(const char **text, char *line, size_t size) {
+	const char	*l = *text, *end = l + strcspn(l, "\n");
+	int			n = 0, coded = 0;
+
+	if (!*l)
+		return -2;
+	*text = end + (*end == '\n');
+	for (; l < end; l++) {
+		if (*l == '\033' && l[1] == '[') {
+			for (l += 2, coded = 1; l < end && (*l < '@' || *l > '~'); l++)
+				;
+		} else if (n + 1 < (int)size)
+			line[n++] = *l;
+	}
+	line[n] = '\0';
+	return n || !coded ? n : -1;
+}
+
+/* The state a line tells of, in the subject's words, whatever its own:
+ * "0 1 has taken the dongle 4" is "has taken a dongle". NULL if none. */
+static const char	*loose_state(const char *line, long *ts, int *id) {
+	static const char *const	keys[2][5] = {
+		{"taken", "compiling", "debugging", "refactoring", "burn"},
+		{"taken", "eating", "sleeping", "thinking", "died"}};
+	const char *const			words[] = {g_words->take, g_words->work, g_words->rest, g_words->idle, g_words->end};
+	char						*end;
+
+	line += strspn(line, " [(");
+	if (!isdigit((unsigned char)*line))
+		return NULL;
+	*ts = strtol(line, &end, 10);
+	end += strcspn(end, "0123456789");
+	if (!*end)
+		return NULL;
+	*id = strtol(end, &end, 10);
+	for (int i = 0; i < 5; i++)
+		if (strstr(end, keys[g_philo != 0][i]))
+			return words[i];
+	return NULL;
 }
 
 /* The first lines of stderr, indented, under a failure */
 static void	show_err(const t_run *run) {
-	int	n = 0;
+	const char	*text = run->err;
+	char		line[512];
+	int			n, shown = 0;
 
-	for (const char *l = run->err; *l && n < 4; n++) {
-		int	len = strcspn(l, "\n");
+	while (shown < 4 && (n = plain_line(&text, line, sizeof(line))) != -2)
+		if (n > 0 && ++shown)
+			fprintf(stderr, "  %s\n", line);
+}
 
-		fprintf(stderr, "  %.*s\n", len, l);
-		l += len + (l[len] == '\n');
-	}
+/* A line of the simulation in the output, coloured or not */
+static int	has_log_line(const char *out) {
+	char	line[512];
+	long	ts;
+	int		id, n;
+
+	while ((n = plain_line(&out, line, sizeof(line))) != -2)
+		if (n > 0 && loose_state(line, &ts, &id))
+			return 1;
+	return 0;
 }
 
 /* Through a pipe, printf keeps its lines until the exit, and a process killed
