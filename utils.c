@@ -649,8 +649,9 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 /* ************************************************************************** */
 
 /* The next line of a text, without its colour codes ("\e[1;92m"), in line:
- * returns its length there, -1 if it held nothing but codes, -2 at the end. */
-static int	plain_line(const char **text, char *line, size_t size) {
+ * returns its length there, -1 if it held nothing but codes, -2 at the end.
+ * codes, if any, is where the first of them starts. */
+static int	plain_line(const char **text, char *line, size_t size, const char **codes) {
 	const char	*l = *text, *end = l + strcspn(l, "\n");
 	int			n = 0, coded = 0;
 
@@ -659,6 +660,8 @@ static int	plain_line(const char **text, char *line, size_t size) {
 	*text = end + (*end == '\n');
 	for (; l < end; l++) {
 		if (*l == '\033' && l[1] == '[') {
+			if (codes && !*codes)
+				*codes = l;
 			for (l += 2, coded = 1; l < end && (*l < '@' || *l > '~'); l++)
 				;
 		} else if (n + 1 < (int)size)
@@ -691,7 +694,8 @@ static const char	*loose_state(const char *line, long *ts, int *id) {
 	return NULL;
 }
 
-/* The log in the subject's words, without the lines that tell of no state */
+/* The log without its colour codes. If the words are not the subject's either
+ * (g_loose is 2), in the subject's, without the lines that tell of no state. */
 static void	reword(t_run *run) {
 	char		line[512], right[128], *out = NULL;
 	const char	*text = run->out, *state;
@@ -700,8 +704,12 @@ static void	reword(t_run *run) {
 	int			n, id;
 
 	append(&out, &len, &cap, "", 0);
-	while ((n = plain_line(&text, line, sizeof(line))) != -2) {
-		if (n > 0 && (state = loose_state(line, &ts, &id)))
+	while ((n = plain_line(&text, line, sizeof(line) - 1, NULL)) != -2) {
+		if (*g_loose == 1 && n >= 0) {
+			if (text[-1] == '\n')
+				line[n++] = '\n';
+			append(&out, &len, &cap, line, n);
+		} else if (n > 0 && (state = loose_state(line, &ts, &id)))
 			append(&out, &len, &cap, right, snprintf(right, sizeof(right), "%ld %d %s\n", ts, id, state));
 	}
 	free(run->out);
@@ -715,17 +723,17 @@ static void	show_err(const t_run *run) {
 	char		line[512];
 	int			n, shown = 0;
 
-	while (shown < 4 && (n = plain_line(&text, line, sizeof(line))) != -2)
+	while (shown < 4 && (n = plain_line(&text, line, sizeof(line), NULL)) != -2)
 		if (n > 0 && ++shown)
 			fprintf(stderr, "  %s\n", line);
 }
 
 /* Every line of a few runs, word for word. A difference is told once, here:
  * the other tests then read the log as if it were right (g_loose), and judge
- * what it says. */
+ * what it says. Colours alone only warn: a terminal does not show the codes. */
 void	check_format(const char *const *args) {
-	char		line[512], right[128], words[2048] = "", other[600] = "";
-	const char	*text, *state, *told[5] = {NULL};
+	char		line[512], right[128], words[2048] = "", other[600] = "", code[32] = "";
+	const char	*text, *codes = NULL, *state, *told[5] = {NULL};
 	size_t		len = 0;
 	long		ts;
 	int			n, id, lines = 0, foreign = 0;
@@ -734,7 +742,9 @@ void	check_format(const char *const *args) {
 	for (; *args; args++) {
 		run_shown(*args, BURNS, 5000, &run);
 		text = run.out;
-		while ((n = plain_line(&text, line, sizeof(line))) != -2) {
+		while ((n = plain_line(&text, line, sizeof(line), &codes)) != -2) {
+			if (codes && !*code)
+				snprintf(code, sizeof(code), "\\e%.*s", (int)strcspn(codes + 1, "m") + 1, codes + 1);
 			if (n == -1)
 				continue ;
 			if (!(state = loose_state(line, &ts, &id))) {
@@ -760,12 +770,14 @@ void	check_format(const char *const *args) {
 		}
 		free_run(&run);
 	}
-	*g_loose = *words || foreign;
+	*g_loose = *words || foreign ? 2 : *code != '\0';
 	if (*words)
 		fprintf(stderr, "↳ not the subject's words:\n%s", words);
 	if (foreign)
 		fprintf(stderr, "↳ a line the subject does not have: \"%s\"\n", other);
-	if (*g_loose) {
+	if (*code)
+		warning("colour codes in the log (%s...): a terminal hides them, a file or a script does not", code);
+	if (*g_loose == 2) {
 		fprintf(stderr, "  " DIM "told once: the other tests read the log as if it were right" RESET "\n");
 		_exit(1);
 	}
@@ -777,7 +789,7 @@ static int	has_log_line(const char *out) {
 	long	ts;
 	int		id, n;
 
-	while ((n = plain_line(&out, line, sizeof(line))) != -2)
+	while ((n = plain_line(&out, line, sizeof(line), NULL)) != -2)
 		if (n > 0 && loose_state(line, &ts, &id))
 			return 1;
 	return 0;
