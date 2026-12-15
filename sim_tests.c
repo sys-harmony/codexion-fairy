@@ -177,10 +177,7 @@ static const t_test	g_philo_cpu[] = {
 };
 
 int	main(void) {
-	char	hung[64];
-
 	fairy_setup();
-	snprintf(hung, sizeof(hung), "/tmp/codexion-fairy.hung.%d", (int)getpid());
 	if (wanted("burnout") && !g_philo)
 		RUN_GROUP("burnout", g_burnouts);
 	else if (wanted("burnout"))
@@ -201,6 +198,5 @@ int	main(void) {
 		g_lenient = 1;
 		group("liveness · fifo", g_fifo, ARRAY_SIZE(g_fifo));
 	}
-	unlink(hung);
 	return fairy_summary();
 }

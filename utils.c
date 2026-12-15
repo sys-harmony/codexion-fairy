@@ -14,6 +14,7 @@ int				g_philo;
 double			g_slack = 2;
 double			g_slack_heavy = 2;
 const t_test	*g_current;
+int				*g_hung;
 
 static const t_words	g_codexion_words = {
 	"has taken a dongle", "is compiling", "is debugging", "is refactoring", "burned out",
@@ -35,6 +36,9 @@ void	fairy_setup(void) {
 	if (slack && atof(slack) > 0)
 		g_slack = atof(slack);
 	g_slack_heavy = heavy && atof(heavy) > 0 ? atof(heavy) : g_slack;
+	g_hung = mmap(NULL, sizeof(*g_hung), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	if (g_hung == MAP_FAILED)
+		die("fairy: mmap");
 }
 
 /* Is this group to run? All are, unless FAIRY_ONLY names some (see run.sh). */
@@ -772,7 +776,7 @@ static void	run_again(const t_test *t, long deadline, t_run *run) {
 
 /* A test: its function, or a run of the program checked against expect */
 static void	run_test(const t_test *t) {
-	char	before[65536] = "", hung[64];
+	char	before[65536] = "";
 	t_run	run;
 	long	deadline;
 
@@ -786,15 +790,14 @@ static void	run_test(const t_test *t) {
 	if (too_few_cores(t->args))
 		deadline *= 3;
 	/* once a run hung, the next ones get 3 s: a deadlock costs the run once */
-	snprintf(hung, sizeof(hung), "/tmp/codexion-fairy.hung.%d", (int)getppid());
-	if (access(hung, F_OK) == 0 && deadline > 3000 && t->expect != KEEPS)
+	if (*g_hung && deadline > 3000 && t->expect != KEEPS)
 		deadline = 3000;
 	if (g_philo == 2)
 		semaphores(before, sizeof(before));
 	run_program(NULL, t->args, deadline, &run);
 	run_again(t, deadline, &run);
 	if (run.timed_out && t->expect != KEEPS)
-		close(open(hung, O_CREAT | O_WRONLY, 0600));
+		*g_hung = 1;
 	if (g_philo == 2)
 		check_semaphores(before);
 	check_ending(t->args, t->expect, &run);

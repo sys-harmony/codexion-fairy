@@ -18,6 +18,7 @@
 # include <string.h>
 # include <time.h>
 # include <unistd.h>
+# include <sys/mman.h>
 # include <sys/prctl.h>
 # include <sys/resource.h>
 # include <sys/stat.h>
@@ -93,6 +94,7 @@ extern int				g_philo;	// 1 philo, 2 philo_bonus, 0 codexion
 extern double			g_slack;	// ms of timing tolerance on top of the subject's, from the calibration
 extern double			g_slack_heavy;	// the same, measured with 200 threads: for 50 of them or more
 extern const t_test		*g_current;	// the test running, for its fn
+extern int				*g_hung;	// shared by the tests: a run hung, the next ones are given less time
 
 // =============================
 // 🪄 Macro(s)

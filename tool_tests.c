@@ -341,7 +341,9 @@ static void	under_tool(void) {
 		snprintf(logopt, sizeof(logopt), "--log-file=%s", path);
 		prefix[prefix == drd ? 4 : 3] = logopt;
 	}
-	run_program(prefix, g_args, 90000, &run);
+	/* a second at most on an idle machine; a deadlock costs the long wait once */
+	run_program(prefix, g_args, *g_hung ? 10000 : 30000, &run);
+	*g_hung |= run.timed_out;
 	snprintf(title, sizeof(title), "%s · %s", g_tool, g_args);
 	if (prefix) {
 		struct stat	st;
