@@ -393,6 +393,22 @@ static void	took_one(t_who *w, int n, int id, long ts, const t_params *p) {
 	check_holdings(w, n, id, ts, p);
 }
 
+/* Two coders share both dongles: the one who waited while the other compiled
+ * asked first and has the nearest deadline, fifo and edf both serve it next.
+ * With more coders, the log does not tell who waits for which dongle. One who
+ * never compiled may have started late: two compiles are left to it. */
+static void	check_turn(const t_who *w, int id, const t_params *p) {
+	const t_who	*me = &w[id], *other = &w[3 - id];
+	long		since = other->count ? other->since + p->idle : 0;
+
+	if (other->last > me->last || me->count < (other->count ? 1 : 2))
+		return ;
+	if (other->count && (other->state != THINK || since > me->last + p->work - 2))
+		return ;
+	fail_at("compiles again, but coder %d has waited since %ld: the first to ask, and the nearest deadline",
+		3 - id, since);
+}
+
 static void	works(t_who *w, int n, int id, long ts, const t_params *p) {
 	t_who	*me = &w[id];
 
@@ -418,6 +434,8 @@ static void	works(t_who *w, int n, int id, long ts, const t_params *p) {
 			fail_at("compiles with a dongle released at %ld: its cooldown of %ld ms ends at %ld",
 				rel, p->cooldown, rel + p->cooldown);
 	}
+	if (n == 2 && !g_philo)
+		check_turn(w, id, p);
 	me->state = WORK;
 	me->since = me->last = ts;
 	me->count++;

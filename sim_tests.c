@@ -51,6 +51,14 @@ static const t_test	g_fifo[] = {
 	{"4 600 100 100 100 5 50 fifo", .args = "4 600 100 100 100 5 50 fifo", .expect = LIVES},
 };
 
+/* Who is served next: with a cooldown longer than the pause between two
+ * compiles, both coders are in the queue when the dongles come back (see
+ * check_turn) */
+static const t_test	g_arbitration[] = {
+	{"2 5000 60 10 10 8 40 fifo · each in turn", .args = "2 5000 60 10 10 8 40 fifo", .expect = LIVES},
+	{"2 5000 60 10 10 8 40 edf · each in turn", .args = "2 5000 60 10 10 8 40 edf", .expect = LIVES},
+};
+
 static const t_test	g_ladder[] = {
 	{"1 · 5 800 200 200 200 5 0 edf", .args = "5 800 200 200 200 5 0 edf", .expect = LIVES},
 	{"2 · 4 410 200 100 100 5 0 edf · a margin of 10 ms", .args = "4 410 200 100 100 5 0 edf", .expect = LIVES, .tight = 1},
@@ -181,6 +189,8 @@ int	main(void) {
 		group("liveness · edf", g_edf, ARRAY_SIZE(g_edf));
 	else if (wanted("liveness"))
 		group("nobody dies", g_lives, ARRAY_SIZE(g_lives));
+	if (wanted("arbitration") && !g_philo)
+		RUN_GROUP("arbitration", g_arbitration);
 	if (wanted("ladder"))
 		ladder(g_philo ? g_philo_ladder : g_ladder, ARRAY_SIZE(g_ladder));
 	if (wanted("drift"))

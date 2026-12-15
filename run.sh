@@ -867,7 +867,7 @@ clean_project() {
 
 # FAIRY_ONLY="burnout threads": the static checks, then these runs only, for a
 # quick look at one, and for the self-test
-TIMED="burnout liveness ladder drift cpu"
+TIMED="burnout liveness arbitration ladder drift cpu"
 RUNS="static arguments $TIMED faults threads"
 export FAIRY_ONLY=${FAIRY_ONLY:-}
 # wanted <runs...>: is one of them to run?
