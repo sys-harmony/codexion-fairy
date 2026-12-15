@@ -63,7 +63,7 @@ A Codexion whose dongles ignore their cooldown:
        200 4 has taken a dongle
        200 4 is compiling  ◀
 
-── liveness · edf · run 1/2 ────────────────
+── liveness · edf · run 1/2 ──────────────────
 [KO] 2 500 100 100 100 5 100 edf
      ↳ compiles with a dongle released at 100: its cooldown of 100 ms ends at 200
        100 2 has taken a dongle

@@ -857,9 +857,11 @@ static int	fork_test(const t_test *t, char *log, size_t size) {
 }
 
 void	section(const char *title) {
-	int	n = WIDTH - 4 - (int)strlen(title);
+	int	n = WIDTH - 4;
 
 	printf("%s\n%s" DIM "──" RESET " " BOLD "%s" RESET " " DIM, g_tag, g_tag, title);
+	for (const char *c = title; *c; c++)	/* columns, not bytes: "·" takes two */
+		n -= (*c & 0xC0) != 0x80;
 	for (int i = 0; i < (n > 3 ? n : 3); i++)
 		fputs("─", stdout);
 	puts(RESET);
