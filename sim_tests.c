@@ -45,10 +45,18 @@ static const t_test	g_edf[] = {
 	{"6 800 200 100 100 1 0 edf · stops at one compile each", .args = "6 800 200 100 100 1 0 edf", .expect = LIVES},
 };
 
-/* Not guaranteed under fifo: a burnout only warns, with times this loose */
+/* Not guaranteed under fifo: there, a burnout only warns (see check_log) */
 static const t_test	g_fifo[] = {
 	{"5 800 200 200 200 5 0 fifo", .args = "5 800 200 200 200 5 0 fifo", .expect = LIVES},
 	{"4 600 100 100 100 5 50 fifo", .args = "4 600 100 100 100 5 50 fifo", .expect = LIVES},
+};
+
+/* Who is served next: with a cooldown longer than the pause between two
+ * compiles, both coders are in the queue when the dongles come back (see
+ * check_turn) */
+static const t_test	g_arbitration[] = {
+	{"2 5000 60 10 10 8 40 fifo · each in turn", .args = "2 5000 60 10 10 8 40 fifo", .expect = LIVES},
+	{"2 5000 60 10 10 8 40 edf · each in turn", .args = "2 5000 60 10 10 8 40 edf", .expect = LIVES},
 };
 
 static const t_test	g_ladder[] = {
@@ -169,25 +177,23 @@ static const t_test	g_philo_cpu[] = {
 };
 
 int	main(void) {
-	char	hung[64];
-
 	fairy_setup();
-	snprintf(hung, sizeof(hung), "/tmp/codexion-fairy.hung.%d", (int)getpid());
-	if (!g_philo) {
+	if (wanted("burnout") && !g_philo)
 		RUN_GROUP("burnout", g_burnouts);
-		group("liveness · edf", g_edf, ARRAY_SIZE(g_edf));
-		ladder(g_ladder, ARRAY_SIZE(g_ladder));
-		RUN_GROUP("drift", g_drift);
-		RUN_GROUP("CPU", g_cpu);
-		g_lenient = 1;
-		group("liveness · fifo", g_fifo, ARRAY_SIZE(g_fifo));
-	} else {
+	else if (wanted("burnout"))
 		RUN_GROUP("deaths", g_deaths);
+	if (wanted("liveness") && !g_philo) {
+		group("liveness · edf", g_edf, ARRAY_SIZE(g_edf));
+		group("liveness · fifo", g_fifo, ARRAY_SIZE(g_fifo));
+	} else if (wanted("liveness"))
 		group("nobody dies", g_lives, ARRAY_SIZE(g_lives));
-		ladder(g_philo_ladder, ARRAY_SIZE(g_philo_ladder));
-		RUN_GROUP("drift", g_philo_drift);
-		RUN_GROUP("CPU", g_philo_cpu);
-	}
-	unlink(hung);
+	if (wanted("arbitration") && !g_philo)
+		RUN_GROUP("arbitration", g_arbitration);
+	if (wanted("ladder"))
+		ladder(g_philo ? g_philo_ladder : g_ladder, ARRAY_SIZE(g_ladder));
+	if (wanted("drift"))
+		run_group("drift", g_philo ? g_philo_drift : g_drift, 1);
+	if (wanted("cpu"))
+		run_group("CPU", g_philo ? g_philo_cpu : g_cpu, 1);
 	return fairy_summary();
 }

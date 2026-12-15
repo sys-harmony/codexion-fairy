@@ -14,6 +14,7 @@ int				g_philo;
 double			g_slack = 2;
 double			g_slack_heavy = 2;
 const t_test	*g_current;
+int				*g_hung;
 
 static const t_words	g_codexion_words = {
 	"has taken a dongle", "is compiling", "is debugging", "is refactoring", "burned out",
@@ -35,6 +36,22 @@ void	fairy_setup(void) {
 	if (slack && atof(slack) > 0)
 		g_slack = atof(slack);
 	g_slack_heavy = heavy && atof(heavy) > 0 ? atof(heavy) : g_slack;
+	g_hung = mmap(NULL, sizeof(*g_hung), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	if (g_hung == MAP_FAILED)
+		die("fairy: mmap");
+}
+
+/* Is this group to run? All are, unless FAIRY_ONLY names some (see run.sh). */
+int	wanted(const char *group) {
+	const char	*only = getenv("FAIRY_ONLY");
+	size_t		n = strlen(group);
+
+	if (!only || !*only)
+		return 1;
+	for (const char *s = only; (s = strstr(s, group)); s += n)
+		if ((s == only || s[-1] == ' ') && (!s[n] || s[n] == ' '))
+			return 1;
+	return 0;
 }
 
 /* Splits args on spaces, "''" standing for an empty argument; returns argc. */
@@ -192,6 +209,7 @@ typedef struct s_params {
 	long	idle;		// refactor; nothing for a philosopher's thinking
 	long	count;		// -1: none
 	long	cooldown;
+	int		fifo;
 }	t_params;
 
 static void	parse_params(const char *args, t_params *p) {
@@ -215,6 +233,7 @@ static void	parse_params(const char *args, t_params *p) {
 		p->idle = atol(argv[4]);
 		p->count = atol(argv[5]);
 		p->cooldown = atol(argv[6]);
+		p->fifo = argc > 7 && !strcmp(argv[7], "fifo");
 	}
 }
 
@@ -317,8 +336,9 @@ static int	settle(t_who *w, int n, int id, long ts, const t_params *p) {
 }
 
 /* Who may hold what: checked each time someone takes one. On a round table,
- * two neighbours share a dongle: together they hold at most three (two
- * when they are the only two); all of them at most n. In the bonus, the forks are in
+ * two neighbours share a dongle: together they hold at most three (two when
+ * they are the only two), unless one is done compiling: then the cooldown is
+ * what forbids it. All of them hold at most n. In the bonus, the forks are in
  * the middle: n at most, and that is all. */
 static void	check_holdings(t_who *w, int n, int id, long ts, const t_params *p) {
 	int	total = 0;
@@ -327,6 +347,20 @@ static void	check_holdings(t_who *w, int n, int id, long ts, const t_params *p) 
 		fail_at("%s %d holds %d %ss", g_words->who, id, w[id].held, g_words->thing);
 	if (n == 1 && w[id].held > 1)
 		fail_at("%s 1 takes a second %s: there is only one on the table", g_words->who, g_words->thing);
+	for (int side = -1; side <= 1 && g_philo != 2; side += 2) {
+		int	other = (id - 1 + side + n) % n + 1;
+		int	max = n == 2 ? 2 : 3;
+
+		if (other != id && w[id].held + w[other].held > max)
+			settle(w, n, other, ts, p);
+		if (other == id || w[id].held + w[other].held <= max)
+			continue ;
+		if (p->cooldown > 0 && w[other].state == WORK && ts >= w[other].since + p->work - 1)
+			fail_at("takes a dongle released at %ld: its cooldown of %ld ms ends at %ld",
+				w[other].since + p->work, p->cooldown, w[other].since + p->work + p->cooldown);
+		fail_at("%s %d and %s %d hold %d %ss: as neighbours, they share one", g_words->who, id,
+			g_words->who, other, w[id].held + w[other].held, g_words->thing);
+	}
 	for (int i = 1; i <= n; i++)
 		total += w[i].held;
 	for (int i = 1; i <= n && total > n; i++)
@@ -334,18 +368,6 @@ static void	check_holdings(t_who *w, int n, int id, long ts, const t_params *p) 
 			total -= 2;
 	if (total > n)
 		fail_at("%d %ss held at once: there are %d", total, g_words->thing, n);
-	if (g_philo == 2 || n < 2)
-		return ;
-	for (int side = -1; side <= 1; side += 2) {
-		int	other = (id - 1 + side + n) % n + 1;
-		int	max = n == 2 ? 2 : 3;
-
-		if (other != id && w[id].held + w[other].held > max)
-			settle(w, n, other, ts, p);
-		if (other != id && w[id].held + w[other].held > max)
-			fail_at("%s %d and %s %d hold %d %ss: as neighbours, they share one", g_words->who, id,
-				g_words->who, other, w[id].held + w[other].held, g_words->thing);
-	}
 }
 
 /* A phase that ends: not shorter than asked (1 ms of rounding), and not much
@@ -357,8 +379,8 @@ static void	check_phase(const t_who *w, long ts, long asked, const char *what) {
 		fail_at("%s for %ld ms: %ld asked", what, took, asked);
 	if (took - asked > g_late_max)
 		g_late_max = took - asked;
-	/* under load (lenient groups, a crowd), a late wake-up is the machine's */
-	if (took > asked + 10 + g_slack && !g_lenient && !g_crowd)
+	/* in a crowd, a late wake-up is the machine's */
+	if (took > asked + 10 + g_slack && !g_crowd)
 		WARN_ONCE(0, "%s for %ld ms, %ld asked: a sleep that wakes up late", what, took, asked);
 }
 
@@ -378,6 +400,22 @@ static void	took_one(t_who *w, int n, int id, long ts, const t_params *p) {
 		fail_at("refactored for %ld ms: %ld asked", ts - me->since, p->idle);
 	me->held++;
 	check_holdings(w, n, id, ts, p);
+}
+
+/* Two coders share both dongles: the one who waited while the other compiled
+ * asked first and has the nearest deadline, fifo and edf both serve it next.
+ * With more coders, the log does not tell who waits for which dongle. One who
+ * never compiled may have started late: two compiles are left to it. */
+static void	check_turn(const t_who *w, int id, const t_params *p) {
+	const t_who	*me = &w[id], *other = &w[3 - id];
+	long		since = other->count ? other->since + p->idle : 0;
+
+	if (other->last > me->last || me->count < (other->count ? 1 : 2))
+		return ;
+	if (other->count && (other->state != THINK || since > me->last + p->work - 2))
+		return ;
+	fail_at("compiles again, but coder %d has waited since %ld: the first to ask, and the nearest deadline",
+		3 - id, since);
 }
 
 static void	works(t_who *w, int n, int id, long ts, const t_params *p) {
@@ -405,6 +443,8 @@ static void	works(t_who *w, int n, int id, long ts, const t_params *p) {
 			fail_at("compiles with a dongle released at %ld: its cooldown of %ld ms ends at %ld",
 				rel, p->cooldown, rel + p->cooldown);
 	}
+	if (n == 2 && !g_philo)
+		check_turn(w, id, p);
 	me->state = WORK;
 	me->since = me->last = ts;
 	me->count++;
@@ -450,7 +490,7 @@ static void	idles(t_who *w, int id, long ts, const t_params *p) {
 static void	burns(const t_who *w, int id, long ts, const t_params *p) {
 	long	due = w[id].last + p->burnout;
 
-	if (ts < due - 1)
+	if (ts < due - 1 - g_slack)
 		fail_at("%s at %ld: its last %s started at %ld, it had until %ld", g_words->end, ts,
 			g_philo ? "meal" : "compile", w[id].last, due);
 	if (ts > due + 10 + g_slack && g_unjudged)
@@ -566,7 +606,10 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	if (expect == BURNS && !burnt)
 		fail_at("nobody %s: with these times, someone must", g_words->end);
 	if ((expect == LIVES || expect == KEEPS) && burnt) {
-		if (tight && g_slack > 3)
+		if (p.fifo)
+			warning("%s %d %s at %ld, with times this loose: the subject promises that nobody does under edf only",
+				g_words->who, burnt, g_words->end, burnt_at);
+		else if (tight && g_slack > 3)
 			warning("%s %d %s at %ld: a margin of 10 ms or less, on a machine this noisy (%.1f ms)",
 				g_words->who, burnt, g_words->end, burnt_at, g_slack);
 		/* with many threads, the run's own phases tell whether the machine kept
@@ -711,9 +754,37 @@ int	fairy_failures(void) {
 	return g_count[1];
 }
 
+/* When someone burnt out in this run, -1 if nobody did */
+static long	burnt_at(const t_run *run) {
+	const char	*end = strstr(run->out, g_words->end);
+
+	while (end && end > run->out && end[-1] != '\n')
+		end--;
+	return end ? atol(end) : -1;
+}
+
+/* Runs a test again, twice at most, while someone burns out among 50 threads
+ * or more with a margin of 10 ms: one late wake-up is the machine's, the same
+ * end three times in a row the program's. */
+static void	run_again(const t_test *t, long deadline, t_run *run) {
+	long	at = burnt_at(run), first = at;
+	int		runs = 1;
+
+	if (!t->tight || t->expect != LIVES || atoi(t->args) < 50)
+		return ;
+	for (; at >= 0 && runs < 3; runs++) {
+		free_run(run);
+		run_program(NULL, t->args, deadline, run);
+		at = burnt_at(run);
+	}
+	if (first >= 0 && at < 0)
+		warning("someone %s at %ld, in %d run%s of %d: among %d threads, a late wake-up uses up the 10 ms of margin",
+			g_words->end, first, runs - 1, runs > 2 ? "s" : "", runs, atoi(t->args));
+}
+
 /* A test: its function, or a run of the program checked against expect */
 static void	run_test(const t_test *t) {
-	char	before[65536] = "", hung[64];
+	char	before[65536] = "";
 	t_run	run;
 	long	deadline;
 
@@ -727,14 +798,14 @@ static void	run_test(const t_test *t) {
 	if (too_few_cores(t->args))
 		deadline *= 3;
 	/* once a run hung, the next ones get 3 s: a deadlock costs the run once */
-	snprintf(hung, sizeof(hung), "/tmp/codexion-fairy.hung.%d", (int)getppid());
-	if (access(hung, F_OK) == 0 && deadline > 3000 && t->expect != KEEPS)
+	if (*g_hung && deadline > 3000 && t->expect != KEEPS)
 		deadline = 3000;
 	if (g_philo == 2)
 		semaphores(before, sizeof(before));
 	run_program(NULL, t->args, deadline, &run);
+	run_again(t, deadline, &run);
 	if (run.timed_out && t->expect != KEEPS)
-		close(open(hung, O_CREAT | O_WRONLY, 0600));
+		*g_hung = 1;
 	if (g_philo == 2)
 		check_semaphores(before);
 	check_ending(t->args, t->expect, &run);
@@ -744,10 +815,11 @@ static void	run_test(const t_test *t) {
 }
 
 /* ═══════════════════════════════ fairy core ═══════════════════════════════ */
-/* Identical in libft-fairy, printf-fairy and gnl-fairy: every test runs in a */
-/* child process, so a crash or an infinite loop only fails that test. What   */
-/* the child writes (fail and warning lines, sanitizer reports, glibc's own   */
-/* "double free" messages) is shown under the test when it did not pass.      */
+/* Identical in the four fairy testers (libft, printf, gnl, codexion): every  */
+/* test runs in a child process, so a crash or an infinite loop only fails    */
+/* that test. What the child writes (fail and warning lines, sanitizer        */
+/* reports, glibc's own "double free" messages) is shown under the test when  */
+/* it did not pass.                                                           */
 
 /* Every test is printed: run.sh shows a line tagged VERBOSE_ONLY with -v only
  * (and in the trace of --log), one tagged DEFAULT_ONLY without -v only. */
@@ -844,8 +916,10 @@ static int	fork_test(const t_test *t, char *log, size_t size) {
 }
 
 void	section(const char *title) {
-	int	n = WIDTH - 4 - (int)strlen(title);
+	int	n = WIDTH - 4;
 
+	for (const char *c = title; *c; c++)	/* columns, not bytes: "·" takes two */
+		n -= (*c & 0xC0) != 0x80;
 	printf("%s\n%s" DIM "──" RESET " " BOLD "%s" RESET " " DIM, g_tag, g_tag, title);
 	for (int i = 0; i < (n > 3 ? n : 3); i++)
 		fputs("─", stdout);

@@ -50,15 +50,11 @@ static const t_test	g_philosophers[] = {
 };
 
 int	main(void) {
-	char	hung[64];
-
 	fairy_setup();
-	snprintf(hung, sizeof(hung), "/tmp/codexion-fairy.hung.%d", (int)getpid());
 	if (g_philo) {
 		g_lenient = 1;
 		RUN_GROUP("invalid arguments · outside the subject", g_philosophers);
 	} else
 		RUN_GROUP("invalid arguments", g_codexion);
-	unlink(hung);
 	return fairy_summary();
 }

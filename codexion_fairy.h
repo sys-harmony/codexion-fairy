@@ -18,6 +18,7 @@
 # include <string.h>
 # include <time.h>
 # include <unistd.h>
+# include <sys/mman.h>
 # include <sys/prctl.h>
 # include <sys/resource.h>
 # include <sys/stat.h>
@@ -90,9 +91,10 @@ typedef struct s_run {
 extern int				g_lenient;
 extern const t_words	*g_words;
 extern int				g_philo;	// 1 philo, 2 philo_bonus, 0 codexion
-extern double			g_slack;
+extern double			g_slack;	// ms of timing tolerance on top of the subject's, from the calibration
 extern double			g_slack_heavy;	// the same, measured with 200 threads: for 50 of them or more
-extern const t_test		*g_current;	// the test running, for its fn	// ms of timing tolerance on top of the subject's, from the calibration
+extern const t_test		*g_current;	// the test running, for its fn
+extern int				*g_hung;	// shared by the tests: a run hung, the next ones are given less time
 
 // =============================
 // 🪄 Macro(s)
@@ -104,6 +106,7 @@ extern const t_test		*g_current;	// the test running, for its fn	// ms of timing
 // 📋 Function prototype(s)
 // =============================
 void		fairy_setup(void);
+int			wanted(const char *group);
 int			split_args(const char *args, char **argv);
 void		run_program(const char *const *prefix, const char *args, long deadline_ms, t_run *run);
 void		free_run(t_run *run);

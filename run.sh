@@ -4,8 +4,8 @@
 # Clone it inside your project, then: ./run.sh [-v|--verbose] [--log[=FILE]]
 
 # ═════════════════════════════════ fairy core ═════════════════════════════════
-# Identical in libft-fairy, printf-fairy and gnl-fairy: display, steps, the
-# checks the three subjects share, and the parallel test runner.
+# Identical in the four fairy testers (libft, printf, gnl, codexion): display,
+# steps, the checks their subjects share, and the parallel test runner.
 
 set -u
 
@@ -237,7 +237,7 @@ job() {
 await() { local n; for n in "$@"; do wait "${PIDS[$n]}" 2> /dev/null; done; }
 rc() { cat "$TMP/$1.rc" 2> /dev/null || echo 1; }
 
-# ---- checks shared by the three subjects -------------------------------------
+# ---- checks shared by the subjects -------------------------------------------
 in_git() { git rev-parse --is-inside-work-tree > /dev/null 2>&1; }
 
 # local_test <file>: a .c with an active main() (comments do not count: a test
@@ -397,6 +397,13 @@ asan_ready() {
     [[ -x $TMP/probe ]] && say "if the kernel is recent: sudo sysctl vm.mmap_rnd_bits=28"
 }
 
+# ---- Valgrind ----------------------------------------------------------------
+# Without the debug symbols of the C library, it may not start, or accuse
+# correct code. valgrind_start tries it in the background; valgrind_ready sets
+# VALGRIND: 0 when it works, 127 when it is not there.
+valgrind_start() { job valgrind valgrind --error-exitcode=1 true; }
+valgrind_ready() { await valgrind; VALGRIND=$(rc valgrind); }
+
 # ---- test runs ---------------------------------------------------------------
 # died <status>: why a run under timeout ended badly
 died() {
@@ -436,7 +443,7 @@ tests() {
 memcheck() {
     local log=$TMP/vg.$BASHPID rc note="" mode=KO
     echo "$1" > "$TMP/$JOB.vgt"
-    if ! command -v valgrind > /dev/null; then      # vg_summary says it once
+    if [[ $VALGRIND -ne 0 ]]; then      # vg_summary says it once
         echo "0 0 1 vg" >> "$FAIRY_STATS"
         return 2
     fi
@@ -586,9 +593,19 @@ vg_summary() {
         { printf '═══ %s\n\n' "$(cat "$TMP/$name.vgt")"; cat "$TMP/$name.vgraw"; echo; } >> "$VG_LOG"
     done
     [[ $total -eq 0 ]] && return
-    if ! command -v valgrind > /dev/null; then
-        section "valgrind"; say "valgrind not found: leaks NOT checked"
-        say "to install it: $(install_hint valgrind)"
+    if [[ $VALGRIND -ne 0 ]]; then
+        section "valgrind"
+        if [[ $VALGRIND -eq 127 ]]; then
+            say "valgrind not found: leaks NOT checked"
+            say "to install it: $(install_hint valgrind)"
+        else
+            say "valgrind does not work here: leaks NOT checked"
+            if grep -q "function redirection" "$TMP/valgrind.log"; then
+                say "it needs the debug symbols of the C library: $(install_hint libc6-dbg)"
+            else
+                tail -n 3 "$TMP/valgrind.log" | cut -c 1-100 | quote
+            fi
+        fi
         SEP=3
         return
     fi
@@ -733,7 +750,7 @@ view() { if [[ $1 -eq 1 ]]; then sed '/^\x02/d; s/^\x01//'; else sed '/^\x01/d; 
 # ═══════════════════════════════ end of core ══════════════════════════════════
 
 
-# ---- make: from libft-fairy and printf-fairy, NAME a program here -----------
+# ---- make: identical in libft-fairy, printf-fairy and codexion-fairy ---------
 # rule <regex>: the Makefile has a rule for a target that matches
 rule() { grep -qE "^([^#:=]+[[:space:]])?($1)([[:space:]][^#:=]*)?[[:space:]]*:([^=]|$)" Makefile; }
 
@@ -807,10 +824,10 @@ rules_job() {
     [[ -z $left ]] || echo "fail: make fclean leaves: $left"
 }
 
-# check_clean_rules: the verdict of rules_job, started with `job rules rules_job`
+# check_clean_rules [label]: the verdict of rules_job, started with `job rules rules_job`
 check_clean_rules() {
     local issues=() notes=() line
-    step 🧼 "Clean rules"
+    step 🧼 "${1:-Clean rules}"
     await rules
     [[ $(rc rules) -eq 0 ]] || notes+=("could not copy the project to try the rules")
     while IFS= read -r line; do
@@ -847,6 +864,24 @@ clean_project() {
     local p
     for p in $PARTS; do (cd "${p%%:*}" 2> /dev/null && make fclean > /dev/null 2>&1); done
 }
+
+# FAIRY_ONLY="burnout threads": the static checks, then these runs only, for a
+# quick look at one, and for the self-test
+TIMED="burnout liveness arbitration ladder drift cpu"
+RUNS="static arguments $TIMED faults threads"
+export FAIRY_ONLY=${FAIRY_ONLY:-}
+# wanted <runs...>: is one of them to run?
+wanted() {
+    local r
+    [[ -z $FAIRY_ONLY ]] && return
+    for r in "$@"; do [[ " $FAIRY_ONLY " == *" $r "* ]] && return; done
+    return 1
+}
+for only in $FAIRY_ONLY; do
+    [[ " $RUNS " == *" $only "* ]] && continue
+    echo "$0: FAIRY_ONLY: no '$only' among: $RUNS" >&2
+    ABORT="Unknown run"; exit 2
+done
 
 # with_env <VAR=value...> <cmd...>: cmd with those variables, in its own job
 with_env() { while [[ $1 == *=* ]]; do export "$1"; shift; done; "$@"; }
@@ -906,7 +941,7 @@ check_part() {
     build "$(label Build)"
     rm -rf "$TMP/rules"
     job rules rules_job
-    check_clean_rules
+    check_clean_rules "$(label "Clean rules")"
     cd "$ROOT" || exit 1
 
     # Each source compiled again without builtins: printf stays printf
@@ -968,6 +1003,7 @@ require cc make nm timeout
 norm_start
 asan_start
 tsan_start
+valgrind_start
 
 step 🔖 Subject
 case $SUBJECT:$PARTS in
@@ -975,6 +1011,7 @@ case $SUBJECT:$PARTS in
     *bonus*) note "Philosophers, bonus" ;;
     *) note Philosophers ;;
 esac
+[[ -z $FAIRY_ONLY ]] || { step 🎯 Only; note "$FAIRY_ONLY"; }
 
 step 📂 Files
 issues=()
@@ -1010,31 +1047,35 @@ cpu_busy() {
     a=$(head -n 1 /proc/stat 2> /dev/null); sleep 0.3; b=$(head -n 1 /proc/stat 2> /dev/null)
     awk -v a="$a" -v b="$b" 'BEGIN {
         n = split(a, x); split(b, y); for (i = 2; i <= n; i++) { t += y[i] - x[i]; if (i == 5 || i == 6) idle += y[i] - x[i] }
-        printf "%d", t > 0 ? 100 * (t - idle) / t : 0 }'
+        printf "%d", (t > 0 ? 100 * (t - idle) / t : 0) }'
 }
-step ⏱️ Timing
-BUSY=$(cpu_busy)
-cc -O2 -pthread "$TESTER/calib.c" -o "$TMP/calib" 2> /dev/null && read -r P99 PMAX < <("$TMP/calib") \
-    && read -r H99 HMAX < <("$TMP/calib" 200)
-export FAIRY_SLACK FAIRY_SLACK_HEAVY
-FAIRY_SLACK=$(awk -v p="${P99:-1}" 'BEGIN {s = p * 3; if (s < 2) s = 2; printf "%.1f", s}')
-FAIRY_SLACK_HEAVY=$(awk -v p="${H99:-1}" 'BEGIN {s = p * 3; if (s < 2) s = 2; printf "%.1f", s}')
-if awk -v s="$FAIRY_SLACK" -v h="$FAIRY_SLACK_HEAVY" -v b="$BUSY" 'BEGIN {exit !(s > 4 || h > 4 || b > 50)}'; then
-    warn
-    [[ $BUSY -gt 50 ]] && say "something else keeps ${BUSY}% of the CPU busy: close it for results you can trust"
-    say "a sleeping thread wakes up to ${P99} ms late here, ${H99} ms among 200 (99th percentile): a busy machine"
-    say "the timing checks allow $FAIRY_SLACK ms over the subject's 10 ($FAIRY_SLACK_HEAVY ms with 50 threads or more), and tight scenarios only warn"
-else
-    note "±$FAIRY_SLACK ms"
-fi
-[[ -z $TRACE ]] || TO=trace out '   ↳ wake-up delay (99th percentile, worst): %s ms, %s ms; among 200 threads: %s ms, %s ms; tolerance %s ms, %s ms with 50 threads or more; CPU busy beforehand: %s%%\n' \
-    "${P99:-?}" "${PMAX:-?}" "${H99:-?}" "${HMAX:-?}" "$FAIRY_SLACK" "$FAIRY_SLACK_HEAVY" "$BUSY"
+timing() {
+    step ⏱️ Timing
+    BUSY=$(cpu_busy)
+    cc -O2 -pthread "$TESTER/calib.c" -o "$TMP/calib" 2> /dev/null && read -r P99 PMAX < <("$TMP/calib") \
+        && read -r H99 HMAX < <("$TMP/calib" 200)
+    export FAIRY_SLACK FAIRY_SLACK_HEAVY
+    FAIRY_SLACK=$(awk -v p="${P99:-1}" 'BEGIN {s = p * 3; if (s < 2) s = 2; printf "%.1f", s}')
+    FAIRY_SLACK_HEAVY=$(awk -v p="${H99:-1}" 'BEGIN {s = p * 3; if (s < 2) s = 2; printf "%.1f", s}')
+    if awk -v s="$FAIRY_SLACK" -v h="$FAIRY_SLACK_HEAVY" -v b="$BUSY" 'BEGIN {exit !(s > 4 || h > 4 || b > 50)}'; then
+        warn
+        [[ $BUSY -gt 50 ]] && say "something else keeps ${BUSY}% of the CPU busy: close it for results you can trust"
+        say "a sleeping thread wakes up to ${P99} ms late here, ${H99} ms among 200 (99th percentile): a busy machine"
+        say "the timing checks allow $FAIRY_SLACK ms over the subject's 10 ($FAIRY_SLACK_HEAVY ms with 50 threads or more), and tight scenarios only warn"
+    else
+        note "±$FAIRY_SLACK ms"
+    fi
+    [[ -z $TRACE ]] || TO=trace out '   ↳ wake-up delay (99th percentile, worst): %s ms, %s ms; among 200 threads: %s ms, %s ms; tolerance %s ms, %s ms with 50 threads or more; CPU busy beforehand: %s%%\n' \
+        "${P99:-?}" "${PMAX:-?}" "${H99:-?}" "${HMAX:-?}" "$FAIRY_SLACK" "$FAIRY_SLACK_HEAVY" "$BUSY"
+}
+if wanted $TIMED; then timing; fi
 
 # The tester's binaries, and the project's sources built again for the tools:
 # -g for Valgrind, ThreadSanitizer, AddressSanitizer, all with full paths so
 # that their reports point to the project's files
 asan_ready
 tsan_ready
+valgrind_ready
 step 🔨 "Test build"
 issues=()
 for t in args_tests sim_tests tool_tests fault_tests; do
@@ -1075,11 +1116,17 @@ pfx=""
 # The timed runs first, one part at a time, nothing else running beside them:
 # then the tools, which slow everything down, all at once
 for p in $PARTS; do
+    wanted arguments $TIMED || break
     IFS=: read -r dir name pfx <<< "$p"
     step 🧪 "$(label Tests)"
     env="FAIRY_SUBJECT=$name FAIRY_PROG=$ROOT/$dir/$name"
-    queue "t_$name" "args_$name" with_env $env tests "arguments" "$TMP/args_tests"
-    queue "t_$name" "sim_$name" with_env $env tests "simulation" "$TMP/sim_tests"
+    if wanted arguments; then
+        queue "t_$name" "args_$name" with_env $env tests "arguments" "$TMP/args_tests"
+        await "args_$name"
+    fi
+    if wanted $TIMED; then
+        queue "t_$name" "sim_$name" with_env $env tests "simulation" "$TMP/sim_tests"
+    fi
     run_queue "t_$name"
 done
 
@@ -1087,21 +1134,26 @@ done
 # no hang, no process left behind
 for p in $PARTS; do
     IFS=: read -r dir name pfx <<< "$p"
-    [[ -x $TMP/${name}_fault ]] || continue
+    wanted faults && [[ -x $TMP/${name}_fault ]] || continue
     step 💥 "$(label Faults)"
     queue "f_$name" "fault_$name" with_env FAIRY_SUBJECT=$name FAIRY_PROG="$TMP/${name}_fault" tests faults "$TMP/fault_tests"
     run_queue "f_$name"
 done
 
+# All at once, except for the bonus: its named semaphores are the same for
+# every run, two at a time would share their forks
+cores=$JOBS
 for p in $PARTS; do
+    wanted threads || break
     IFS=: read -r dir name pfx <<< "$p"
     step 🧵 "$(label "Thread checks")"
+    [[ $name == philo_bonus ]] && JOBS=1
     env="FAIRY_SUBJECT=$name"
     bin=$TMP/${name}_g
     if [[ -x $TMP/${name}_tsan ]]; then
         queue "th_$name" "tsan_$name" with_env $env FAIRY_TOOL=tsan FAIRY_PROG="$TMP/${name}_tsan" tests ThreadSanitizer "$TMP/tool_tests"
     fi
-    if [[ -x $bin && $name != philo_bonus ]] && command -v valgrind > /dev/null; then
+    if [[ -x $bin && $name != philo_bonus && $VALGRIND -eq 0 ]]; then
         queue "th_$name" "hg_$name" with_env $env FAIRY_TOOL=helgrind FAIRY_PROG="$bin" tests Helgrind "$TMP/tool_tests"
         queue "th_$name" "drd_$name" with_env $env FAIRY_TOOL=drd FAIRY_PROG="$bin" tests DRD "$TMP/tool_tests"
     fi
@@ -1124,6 +1176,9 @@ for p in $PARTS; do
         done
     fi
     run_queue "th_$name"
+    [[ $VALGRIND -eq 0 || $name == philo_bonus ]] \
+        || say "Helgrind and DRD, its tools for threads, did not run either"
+    JOBS=$cores
 done
 pfx=""
 
