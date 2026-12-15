@@ -45,7 +45,7 @@ static const t_test	g_edf[] = {
 	{"6 800 200 100 100 1 0 edf · stops at one compile each", .args = "6 800 200 100 100 1 0 edf", .expect = LIVES},
 };
 
-/* Not guaranteed under fifo: a burnout only warns, with times this loose */
+/* Not guaranteed under fifo: there, a burnout only warns (see check_log) */
 static const t_test	g_fifo[] = {
 	{"5 800 200 200 200 5 0 fifo", .args = "5 800 200 200 200 5 0 fifo", .expect = LIVES},
 	{"4 600 100 100 100 5 50 fifo", .args = "4 600 100 100 100 5 50 fifo", .expect = LIVES},
@@ -182,9 +182,10 @@ int	main(void) {
 		RUN_GROUP("burnout", g_burnouts);
 	else if (wanted("burnout"))
 		RUN_GROUP("deaths", g_deaths);
-	if (wanted("liveness") && !g_philo)
+	if (wanted("liveness") && !g_philo) {
 		group("liveness · edf", g_edf, ARRAY_SIZE(g_edf));
-	else if (wanted("liveness"))
+		group("liveness · fifo", g_fifo, ARRAY_SIZE(g_fifo));
+	} else if (wanted("liveness"))
 		group("nobody dies", g_lives, ARRAY_SIZE(g_lives));
 	if (wanted("arbitration") && !g_philo)
 		RUN_GROUP("arbitration", g_arbitration);
@@ -194,9 +195,5 @@ int	main(void) {
 		run_group("drift", g_philo ? g_philo_drift : g_drift, 1);
 	if (wanted("cpu"))
 		run_group("CPU", g_philo ? g_philo_cpu : g_cpu, 1);
-	if (wanted("liveness") && !g_philo) {
-		g_lenient = 1;
-		group("liveness · fifo", g_fifo, ARRAY_SIZE(g_fifo));
-	}
 	return fairy_summary();
 }

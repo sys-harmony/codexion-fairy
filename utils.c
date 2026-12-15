@@ -209,6 +209,7 @@ typedef struct s_params {
 	long	idle;		// refactor; nothing for a philosopher's thinking
 	long	count;		// -1: none
 	long	cooldown;
+	int		fifo;
 }	t_params;
 
 static void	parse_params(const char *args, t_params *p) {
@@ -232,6 +233,7 @@ static void	parse_params(const char *args, t_params *p) {
 		p->idle = atol(argv[4]);
 		p->count = atol(argv[5]);
 		p->cooldown = atol(argv[6]);
+		p->fifo = argc > 7 && !strcmp(argv[7], "fifo");
 	}
 }
 
@@ -374,8 +376,8 @@ static void	check_phase(const t_who *w, long ts, long asked, const char *what) {
 		fail_at("%s for %ld ms: %ld asked", what, took, asked);
 	if (took - asked > g_late_max)
 		g_late_max = took - asked;
-	/* under load (lenient groups, a crowd), a late wake-up is the machine's */
-	if (took > asked + 10 + g_slack && !g_lenient && !g_crowd)
+	/* in a crowd, a late wake-up is the machine's */
+	if (took > asked + 10 + g_slack && !g_crowd)
 		WARN_ONCE(0, "%s for %ld ms, %ld asked: a sleep that wakes up late", what, took, asked);
 }
 
@@ -601,7 +603,10 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	if (expect == BURNS && !burnt)
 		fail_at("nobody %s: with these times, someone must", g_words->end);
 	if ((expect == LIVES || expect == KEEPS) && burnt) {
-		if (tight && g_slack > 3)
+		if (p.fifo)
+			warning("%s %d %s at %ld, with times this loose: the subject promises that nobody does under edf only",
+				g_words->who, burnt, g_words->end, burnt_at);
+		else if (tight && g_slack > 3)
 			warning("%s %d %s at %ld: a margin of 10 ms or less, on a machine this noisy (%.1f ms)",
 				g_words->who, burnt, g_words->end, burnt_at, g_slack);
 		/* with many threads, the run's own phases tell whether the machine kept
