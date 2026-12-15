@@ -603,6 +603,10 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 				g_words->work, g_words->rest, g_words->idle, g_words->end);
 	}
 	memset(&g_r.lines, 0, sizeof(g_r.lines));
+	/* someone eats or dies within time_to_die: 100 ms more for the start */
+	if (expect == KEEPS && !burnt && run->ms - prev > p.burnout + 100)
+		fail_at("silent after %ld, until the tester stopped it at %ld: someone must eat or die in between",
+			prev, run->ms);
 	if (expect == BURNS && !burnt)
 		fail_at("nobody %s: with these times, someone must", g_words->end);
 	if ((expect == LIVES || expect == KEEPS) && burnt) {
@@ -693,6 +697,11 @@ void	check_ending(const char *args, t_expect expect, const t_run *run) {
 		if (!*run->out && !*run->err)
 			warning("refused without a word: say what is wrong");
 		return ;
+	}
+	if (!*run->out && (expect == KEEPS || !run->timed_out)) {
+		fprintf(stderr, "↳ nothing on the standard output in %ld ms\n", run->ms);
+		show_err(run);
+		_exit(1);
 	}
 	if (expect == KEEPS) {
 		if (!run->timed_out && !strstr(run->out, g_words->end))

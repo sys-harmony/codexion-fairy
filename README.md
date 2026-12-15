@@ -156,7 +156,7 @@ Warnings, for Codexion and Philosophers:
 - a dongle is not used again before its cooldown is over
 - compile, debug and refactor last at least their time
 - a burnout is announced within 10 ms of the deadline (last compile start + `time_to_burnout`), plus the machine's tolerance, and nobody outlives theirs
-- the program stops once everyone reached the count, and everyone did
+- the program stops once everyone reached the count, and everyone did; without a count, it never goes silent
 
 **Scenarios:** nine that must end in a burnout (one coder alone, a compile longer than the deadline, a cooldown that makes the times impossible, 100 coders...), eight where nobody may burn out under `edf`, two under `fifo`. For Philosophers, the evaluation's classics and those of the other testers: ten deaths, nine where nobody dies. Where nobody may burn out, each runs twice: a race does not show every time.
 
