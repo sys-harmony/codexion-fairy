@@ -757,10 +757,11 @@ static void	run_test(const t_test *t) {
 }
 
 /* ═══════════════════════════════ fairy core ═══════════════════════════════ */
-/* Identical in libft-fairy, printf-fairy and gnl-fairy: every test runs in a */
-/* child process, so a crash or an infinite loop only fails that test. What   */
-/* the child writes (fail and warning lines, sanitizer reports, glibc's own   */
-/* "double free" messages) is shown under the test when it did not pass.      */
+/* Identical in the four fairy testers (libft, printf, gnl, codexion): every  */
+/* test runs in a child process, so a crash or an infinite loop only fails    */
+/* that test. What the child writes (fail and warning lines, sanitizer        */
+/* reports, glibc's own "double free" messages) is shown under the test when  */
+/* it did not pass.                                                           */
 
 /* Every test is printed: run.sh shows a line tagged VERBOSE_ONLY with -v only
  * (and in the trace of --log), one tagged DEFAULT_ONLY without -v only. */
@@ -859,9 +860,9 @@ static int	fork_test(const t_test *t, char *log, size_t size) {
 void	section(const char *title) {
 	int	n = WIDTH - 4;
 
-	printf("%s\n%s" DIM "──" RESET " " BOLD "%s" RESET " " DIM, g_tag, g_tag, title);
 	for (const char *c = title; *c; c++)	/* columns, not bytes: "·" takes two */
 		n -= (*c & 0xC0) != 0x80;
+	printf("%s\n%s" DIM "──" RESET " " BOLD "%s" RESET " " DIM, g_tag, g_tag, title);
 	for (int i = 0; i < (n > 3 ? n : 3); i++)
 		fputs("─", stdout);
 	puts(RESET);

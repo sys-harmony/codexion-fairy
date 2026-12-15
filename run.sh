@@ -4,8 +4,8 @@
 # Clone it inside your project, then: ./run.sh [-v|--verbose] [--log[=FILE]]
 
 # ═════════════════════════════════ fairy core ═════════════════════════════════
-# Identical in libft-fairy, printf-fairy and gnl-fairy: display, steps, the
-# checks the three subjects share, and the parallel test runner.
+# Identical in the four fairy testers (libft, printf, gnl, codexion): display,
+# steps, the checks their subjects share, and the parallel test runner.
 
 set -u
 
@@ -237,7 +237,7 @@ job() {
 await() { local n; for n in "$@"; do wait "${PIDS[$n]}" 2> /dev/null; done; }
 rc() { cat "$TMP/$1.rc" 2> /dev/null || echo 1; }
 
-# ---- checks shared by the three subjects -------------------------------------
+# ---- checks shared by the subjects -------------------------------------------
 in_git() { git rev-parse --is-inside-work-tree > /dev/null 2>&1; }
 
 # local_test <file>: a .c with an active main() (comments do not count: a test
@@ -750,7 +750,7 @@ view() { if [[ $1 -eq 1 ]]; then sed '/^\x02/d; s/^\x01//'; else sed '/^\x01/d; 
 # ═══════════════════════════════ end of core ══════════════════════════════════
 
 
-# ---- make: from libft-fairy and printf-fairy, NAME a program here -----------
+# ---- make: identical in libft-fairy, printf-fairy and codexion-fairy ---------
 # rule <regex>: the Makefile has a rule for a target that matches
 rule() { grep -qE "^([^#:=]+[[:space:]])?($1)([[:space:]][^#:=]*)?[[:space:]]*:([^=]|$)" Makefile; }
 
