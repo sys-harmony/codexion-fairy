@@ -160,7 +160,7 @@ static void	ladder(const t_test *levels, size_t n) {
 static void	cpu_use(void) {
 	t_run	run;
 
-	run_program(NULL, g_current->args, 10000, &run);
+	run_shown(g_current->args, LIVES, 10000, &run);
 	check_ending(g_current->args, LIVES, &run);
 	if (run.ms > 0 && run.cpu_ms * 2 > run.ms)
 		warning("%ld ms of CPU in %ld ms (%ld%% of a core): it waits busy, a usleep in the loops would do",

@@ -109,6 +109,7 @@ void		fairy_setup(void);
 int			wanted(const char *group);
 int			split_args(const char *args, char **argv);
 void		run_program(const char *const *prefix, const char *args, long deadline_ms, t_run *run);
+void		run_shown(const char *args, t_expect expect, long deadline_ms, t_run *run);
 void		free_run(t_run *run);
 void		check_log(const char *args, t_expect expect, int tight, const t_run *run);
 void		check_ending(const char *args, t_expect expect, const t_run *run);
