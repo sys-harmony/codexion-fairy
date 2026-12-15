@@ -1079,6 +1079,7 @@ for p in $PARTS; do
     step 🧪 "$(label Tests)"
     env="FAIRY_SUBJECT=$name FAIRY_PROG=$ROOT/$dir/$name"
     queue "t_$name" "args_$name" with_env $env tests "arguments" "$TMP/args_tests"
+    await "args_$name"
     queue "t_$name" "sim_$name" with_env $env tests "simulation" "$TMP/sim_tests"
     run_queue "t_$name"
 done
@@ -1093,9 +1094,13 @@ for p in $PARTS; do
     run_queue "f_$name"
 done
 
+# All at once, except for the bonus: its named semaphores are the same for
+# every run, two at a time would share their forks
+cores=$JOBS
 for p in $PARTS; do
     IFS=: read -r dir name pfx <<< "$p"
     step 🧵 "$(label "Thread checks")"
+    [[ $name == philo_bonus ]] && JOBS=1
     env="FAIRY_SUBJECT=$name"
     bin=$TMP/${name}_g
     if [[ -x $TMP/${name}_tsan ]]; then
@@ -1124,6 +1129,7 @@ for p in $PARTS; do
         done
     fi
     run_queue "th_$name"
+    JOBS=$cores
 done
 pfx=""
 
