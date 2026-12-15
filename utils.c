@@ -603,6 +603,10 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 				g_words->work, g_words->rest, g_words->idle, g_words->end);
 	}
 	memset(&g_r.lines, 0, sizeof(g_r.lines));
+	/* someone eats or dies within time_to_die: 100 ms more for the start */
+	if (expect == KEEPS && !burnt && run->ms - prev > p.burnout + 100)
+		fail_at("silent after %ld, until the tester stopped it at %ld: someone must eat or die in between",
+			prev, run->ms);
 	if (expect == BURNS && !burnt)
 		fail_at("nobody %s: with these times, someone must", g_words->end);
 	if ((expect == LIVES || expect == KEEPS) && burnt) {
@@ -662,6 +666,16 @@ static void	show_err(const t_run *run) {
 	}
 }
 
+/* Through a pipe, printf keeps its lines until the exit, and a process killed
+ * loses them: a philosopher of the bonus, a run the tester stops. Those write
+ * line by line, as on a terminal. Not the others: among 200 threads, a write
+ * per line under the print lock costs more than the 10 ms of margin. */
+void	run_shown(const char *args, t_expect expect, long deadline_ms, t_run *run) {
+	static const char *const	line_by_line[] = {"stdbuf", "-oL", NULL};
+
+	run_program(g_philo == 2 || expect == KEEPS ? line_by_line : NULL, args, deadline_ms, run);
+}
+
 /* How the run ended, against what was expected. */
 void	check_ending(const char *args, t_expect expect, const t_run *run) {
 	if (WIFSIGNALED(run->status) && !run->timed_out) {
@@ -683,6 +697,11 @@ void	check_ending(const char *args, t_expect expect, const t_run *run) {
 		if (!*run->out && !*run->err)
 			warning("refused without a word: say what is wrong");
 		return ;
+	}
+	if (!*run->out && (expect == KEEPS || !run->timed_out)) {
+		fprintf(stderr, "↳ nothing on the standard output in %ld ms\n", run->ms);
+		show_err(run);
+		_exit(1);
 	}
 	if (expect == KEEPS) {
 		if (!run->timed_out && !strstr(run->out, g_words->end))
@@ -774,7 +793,7 @@ static void	run_again(const t_test *t, long deadline, t_run *run) {
 		return ;
 	for (; at >= 0 && runs < 3; runs++) {
 		free_run(run);
-		run_program(NULL, t->args, deadline, run);
+		run_shown(t->args, t->expect, deadline, run);
 		at = burnt_at(run);
 	}
 	if (first >= 0 && at < 0)
@@ -802,7 +821,7 @@ static void	run_test(const t_test *t) {
 		deadline = 3000;
 	if (g_philo == 2)
 		semaphores(before, sizeof(before));
-	run_program(NULL, t->args, deadline, &run);
+	run_shown(t->args, t->expect, deadline, &run);
 	run_again(t, deadline, &run);
 	if (run.timed_out && t->expect != KEEPS)
 		*g_hung = 1;

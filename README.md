@@ -121,6 +121,7 @@ Warnings, for Codexion and Philosophers:
 - a burnout under `fifo`: the subject guarantees liveness under `edf` only
 - invalid arguments refused with exit status 0, or without a word; in Philosophers, anything about them (its subject says nothing)
 - a condition variable signalled without its mutex held (legal, often a bug)
+- a bonus whose log gets lost through a pipe (`| cat`, `> file`): a philosopher killed loses what `printf` still held
 - semaphores the bonus leaves in `/dev/shm` (removed after each run, so that the next one starts clean)
 - memory still held at exit (Valgrind's *still reachable*)
 - no `heap`, `sift` or `priority` anywhere in the sources: your evaluator will look for the priority queue
@@ -156,7 +157,7 @@ Warnings, for Codexion and Philosophers:
 - a dongle is not used again before its cooldown is over
 - compile, debug and refactor last at least their time
 - a burnout is announced within 10 ms of the deadline (last compile start + `time_to_burnout`), plus the machine's tolerance, and nobody outlives theirs
-- the program stops once everyone reached the count, and everyone did
+- the program stops once everyone reached the count, and everyone did; without a count, it never goes silent
 
 **Scenarios:** nine that must end in a burnout (one coder alone, a compile longer than the deadline, a cooldown that makes the times impossible, 100 coders...), eight where nobody may burn out under `edf`, two under `fifo`. For Philosophers, the evaluation's classics and those of the other testers: ten deaths, nine where nobody dies. Where nobody may burn out, each runs twice: a race does not show every time.
 
@@ -175,6 +176,7 @@ Warnings, for Codexion and Philosophers:
 - **The log is checked, not the clock.** Who holds what, in which order, for at least how long does not depend on the machine. Only the upper bounds of time do: they get the subject's 10 ms plus a tolerance measured before the tests (`⏱️ Timing`), three times the 99th percentile of how late a 1 ms sleep wakes up, 2 ms at least.
 - **Timing and tools never mix.** The scenarios run one at a time, nothing else beside them. ThreadSanitizer, Helgrind, DRD, AddressSanitizer and Valgrind come after, in parallel, each on its own run: there, only a report, a crash or a program that never stops fails.
 - **A release comes before its log line.** A program releases its dongles, then says "is debugging": in between, a neighbour may take them and say so first. A coder whose compile time (and the cooldown after it) is up counts as having released.
+- **The log is read whole.** Through a pipe, `printf` keeps its lines until the program exits, and a killed process loses them. The bonus, and the runs the tester stops itself, go through `stdbuf -oL`: each line is written at once, as on a terminal.
 - **Every test runs in its own process**, the program in a process group of its own: a crash, a hang or a philosopher left running fails that test only. Once a run hangs, the next ones get less time.
 - `valgrind` is tried on a small program first: where it does not start, or reports bugs that are not there, its checks are skipped and the tester says why.
 - Known false positives are dropped: Helgrind's "dubious" signal from inside glibc's `pthread_cond_timedwait`, and the stack a philosopher of the bonus leaves when it dies from its monitor thread.
