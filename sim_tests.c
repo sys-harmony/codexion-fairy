@@ -126,6 +126,18 @@ static const t_test	g_philo_drift[] = {
 /*                                  groups                                    */
 /* ************************************************************************** */
 
+/* Every state shows before a burnout; what is said at the end, after a count */
+static void	log_format(void) {
+	static const char *const	codexion[] = {"4 310 200 100 100 5 0 edf", "4 800 100 50 50 1 0 edf", NULL};
+	static const char *const	philo[] = {"4 310 200 100", "4 800 100 50 1", NULL};
+
+	check_format(g_philo ? philo : codexion);
+}
+
+static const t_test	g_format[] = {
+	{"every line as the subject writes it", log_format, .args = NULL},
+};
+
 /* A group, FAIRY_REPEAT times over */
 static void	group(const char *title, const t_test *tests, size_t n) {
 	const char	*s = getenv("FAIRY_REPEAT");
@@ -204,6 +216,7 @@ static const t_test	g_philo_cpu[] = {
 
 int	main(void) {
 	fairy_setup();
+	RUN_GROUP("log format", g_format);
 	if (wanted("burnout") && !g_philo)
 		RUN_GROUP("burnout", g_burnouts);
 	else if (wanted("burnout"))

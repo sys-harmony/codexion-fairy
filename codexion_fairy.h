@@ -95,6 +95,7 @@ extern double			g_slack;	// ms of timing tolerance on top of the subject's, from
 extern double			g_slack_heavy;	// the same, measured with 200 threads: for 50 of them or more
 extern const t_test		*g_current;	// the test running, for its fn
 extern int				*g_hung;	// shared by the tests: a run hung, the next ones are given less time
+extern int				*g_loose;	// shared too: the log is not quite the subject's, see check_format
 
 // =============================
 // 🪄 Macro(s)
@@ -111,6 +112,7 @@ int			split_args(const char *args, char **argv);
 void		run_program(const char *const *prefix, const char *args, long deadline_ms, t_run *run);
 void		run_shown(const char *args, t_expect expect, long deadline_ms, t_run *run);
 void		free_run(t_run *run);
+void		check_format(const char *const *args);
 void		check_log(const char *args, t_expect expect, int tight, const t_run *run);
 void		check_ending(const char *args, t_expect expect, const t_run *run);
 long		expected_ms(const char *args, t_expect expect);

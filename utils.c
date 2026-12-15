@@ -15,6 +15,7 @@ double			g_slack = 2;
 double			g_slack_heavy = 2;
 const t_test	*g_current;
 int				*g_hung;
+int				*g_loose;
 
 static const t_words	g_codexion_words = {
 	"has taken a dongle", "is compiling", "is debugging", "is refactoring", "burned out",
@@ -36,9 +37,10 @@ void	fairy_setup(void) {
 	if (slack && atof(slack) > 0)
 		g_slack = atof(slack);
 	g_slack_heavy = heavy && atof(heavy) > 0 ? atof(heavy) : g_slack;
-	g_hung = mmap(NULL, sizeof(*g_hung), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	g_hung = mmap(NULL, 2 * sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
 	if (g_hung == MAP_FAILED)
 		die("fairy: mmap");
+	g_loose = g_hung + 1;
 }
 
 /* Is this group to run? All are, unless FAIRY_ONLY names some (see run.sh). */
@@ -689,6 +691,24 @@ static const char	*loose_state(const char *line, long *ts, int *id) {
 	return NULL;
 }
 
+/* The log in the subject's words, without the lines that tell of no state */
+static void	reword(t_run *run) {
+	char		line[512], right[128], *out = NULL;
+	const char	*text = run->out, *state;
+	size_t		len = 0, cap = 0;
+	long		ts;
+	int			n, id;
+
+	append(&out, &len, &cap, "", 0);
+	while ((n = plain_line(&text, line, sizeof(line))) != -2) {
+		if (n > 0 && (state = loose_state(line, &ts, &id)))
+			append(&out, &len, &cap, right, snprintf(right, sizeof(right), "%ld %d %s\n", ts, id, state));
+	}
+	free(run->out);
+	run->out = out;
+	run->out_len = len;
+}
+
 /* The first lines of stderr, indented, under a failure */
 static void	show_err(const t_run *run) {
 	const char	*text = run->err;
@@ -698,6 +718,57 @@ static void	show_err(const t_run *run) {
 	while (shown < 4 && (n = plain_line(&text, line, sizeof(line))) != -2)
 		if (n > 0 && ++shown)
 			fprintf(stderr, "  %s\n", line);
+}
+
+/* Every line of a few runs, word for word. A difference is told once, here:
+ * the other tests then read the log as if it were right (g_loose), and judge
+ * what it says. */
+void	check_format(const char *const *args) {
+	char		line[512], right[128], words[2048] = "", other[600] = "";
+	const char	*text, *state, *told[5] = {NULL};
+	size_t		len = 0;
+	long		ts;
+	int			n, id, lines = 0, foreign = 0;
+	t_run		run;
+
+	for (; *args; args++) {
+		run_shown(*args, BURNS, 5000, &run);
+		text = run.out;
+		while ((n = plain_line(&text, line, sizeof(line))) != -2) {
+			if (n == -1)
+				continue ;
+			if (!(state = loose_state(line, &ts, &id))) {
+				if (!foreign++)
+					snprintf(other, sizeof(other), "%s", line);
+				continue ;
+			}
+			lines++;
+			snprintf(right, sizeof(right), "%ld %d %s", ts, id, state);
+			if (!strcmp(line, right))
+				continue ;
+			for (n = 0; told[n] && told[n] != state; n++)
+				;
+			if (told[n])
+				continue ;
+			told[n] = state;
+			len += snprintf(words + len, sizeof(words) - len, "  \"%.200s\" for \"%s\"\n", line, right);
+		}
+		if (!lines && !args[1]) {
+			fprintf(stderr, "↳ no log in what it prints: \"<timestamp_in_ms> <%s> <state>\" expected\n", g_words->who);
+			show_err(&run);
+			_exit(1);
+		}
+		free_run(&run);
+	}
+	*g_loose = *words || foreign;
+	if (*words)
+		fprintf(stderr, "↳ not the subject's words:\n%s", words);
+	if (foreign)
+		fprintf(stderr, "↳ a line the subject does not have: \"%s\"\n", other);
+	if (*g_loose) {
+		fprintf(stderr, "  " DIM "told once: the other tests read the log as if it were right" RESET "\n");
+		_exit(1);
+	}
 }
 
 /* A line of the simulation in the output, coloured or not */
@@ -720,6 +791,8 @@ void	run_shown(const char *args, t_expect expect, long deadline_ms, t_run *run) 
 	static const char *const	line_by_line[] = {"stdbuf", "-oL", NULL};
 
 	run_program(g_philo == 2 || expect == KEEPS ? line_by_line : NULL, args, deadline_ms, run);
+	if (*g_loose)
+		reword(run);
 }
 
 /* How the run ended, against what was expected. */
