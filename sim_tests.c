@@ -155,6 +155,32 @@ static void	ladder(const t_test *levels, size_t n) {
 	}
 }
 
+static int	count_lines(const char *s) {
+	int	n = 0;
+
+	for (; (s = strchr(s, '\n')); s++)
+		n++;
+	return n;
+}
+
+/* The same death line by line, then through a plain pipe: there, a philosopher
+ * killed loses what printf still held. Right on a terminal: a warning. */
+static void	lost_log(void) {
+	t_run	shown, piped;
+
+	run_shown(g_current->args, BURNS, 5000, &shown);
+	run_program(NULL, g_current->args, 5000, &piped);
+	if (count_lines(piped.out) * 2 < count_lines(shown.out))
+		warning("%d lines of its log out of %d get through a pipe (| cat, > file): killed, a philosopher loses what printf still held",
+			count_lines(piped.out), count_lines(shown.out));
+	free_run(&shown);
+	free_run(&piped);
+}
+
+static const t_test	g_lost_log[] = {
+	{"4 310 200 100 · its log through a pipe", lost_log, .args = "4 310 200 100"},
+};
+
 /* A quiet table: a busy-waiting program burns a core where a sleeping one
  * barely shows. Over half a core: a warning, as in thales_tester. */
 static void	cpu_use(void) {
@@ -182,6 +208,8 @@ int	main(void) {
 		RUN_GROUP("burnout", g_burnouts);
 	else if (wanted("burnout"))
 		RUN_GROUP("deaths", g_deaths);
+	if (wanted("burnout") && g_philo == 2)
+		RUN_GROUP("output", g_lost_log);
 	if (wanted("liveness") && !g_philo) {
 		group("liveness · edf", g_edf, ARRAY_SIZE(g_edf));
 		group("liveness · fifo", g_fifo, ARRAY_SIZE(g_fifo));
