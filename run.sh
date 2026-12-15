@@ -397,6 +397,13 @@ asan_ready() {
     [[ -x $TMP/probe ]] && say "if the kernel is recent: sudo sysctl vm.mmap_rnd_bits=28"
 }
 
+# ---- Valgrind ----------------------------------------------------------------
+# Without the debug symbols of the C library, it may not start, or accuse
+# correct code. valgrind_start tries it in the background; valgrind_ready sets
+# VALGRIND: 0 when it works, 127 when it is not there.
+valgrind_start() { job valgrind valgrind --error-exitcode=1 true; }
+valgrind_ready() { await valgrind; VALGRIND=$(rc valgrind); }
+
 # ---- test runs ---------------------------------------------------------------
 # died <status>: why a run under timeout ended badly
 died() {
@@ -436,7 +443,7 @@ tests() {
 memcheck() {
     local log=$TMP/vg.$BASHPID rc note="" mode=KO
     echo "$1" > "$TMP/$JOB.vgt"
-    if ! command -v valgrind > /dev/null; then      # vg_summary says it once
+    if [[ $VALGRIND -ne 0 ]]; then      # vg_summary says it once
         echo "0 0 1 vg" >> "$FAIRY_STATS"
         return 2
     fi
@@ -586,9 +593,19 @@ vg_summary() {
         { printf '═══ %s\n\n' "$(cat "$TMP/$name.vgt")"; cat "$TMP/$name.vgraw"; echo; } >> "$VG_LOG"
     done
     [[ $total -eq 0 ]] && return
-    if ! command -v valgrind > /dev/null; then
-        section "valgrind"; say "valgrind not found: leaks NOT checked"
-        say "to install it: $(install_hint valgrind)"
+    if [[ $VALGRIND -ne 0 ]]; then
+        section "valgrind"
+        if [[ $VALGRIND -eq 127 ]]; then
+            say "valgrind not found: leaks NOT checked"
+            say "to install it: $(install_hint valgrind)"
+        else
+            say "valgrind does not work here: leaks NOT checked"
+            if grep -q "function redirection" "$TMP/valgrind.log"; then
+                say "it needs the debug symbols of the C library: $(install_hint libc6-dbg)"
+            else
+                tail -n 3 "$TMP/valgrind.log" | cut -c 1-100 | quote
+            fi
+        fi
         SEP=3
         return
     fi
@@ -986,6 +1003,7 @@ require cc make nm timeout
 norm_start
 asan_start
 tsan_start
+valgrind_start
 
 step 🔖 Subject
 case $SUBJECT:$PARTS in
@@ -1057,6 +1075,7 @@ if wanted $TIMED; then timing; fi
 # that their reports point to the project's files
 asan_ready
 tsan_ready
+valgrind_ready
 step 🔨 "Test build"
 issues=()
 for t in args_tests sim_tests tool_tests fault_tests; do
@@ -1134,7 +1153,7 @@ for p in $PARTS; do
     if [[ -x $TMP/${name}_tsan ]]; then
         queue "th_$name" "tsan_$name" with_env $env FAIRY_TOOL=tsan FAIRY_PROG="$TMP/${name}_tsan" tests ThreadSanitizer "$TMP/tool_tests"
     fi
-    if [[ -x $bin && $name != philo_bonus ]] && command -v valgrind > /dev/null; then
+    if [[ -x $bin && $name != philo_bonus && $VALGRIND -eq 0 ]]; then
         queue "th_$name" "hg_$name" with_env $env FAIRY_TOOL=helgrind FAIRY_PROG="$bin" tests Helgrind "$TMP/tool_tests"
         queue "th_$name" "drd_$name" with_env $env FAIRY_TOOL=drd FAIRY_PROG="$bin" tests DRD "$TMP/tool_tests"
     fi
@@ -1157,6 +1176,8 @@ for p in $PARTS; do
         done
     fi
     run_queue "th_$name"
+    [[ $VALGRIND -eq 0 || $name == philo_bonus ]] \
+        || say "Helgrind and DRD, its tools for threads, did not run either"
     JOBS=$cores
 done
 pfx=""
