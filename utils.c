@@ -37,6 +37,19 @@ void	fairy_setup(void) {
 	g_slack_heavy = heavy && atof(heavy) > 0 ? atof(heavy) : g_slack;
 }
 
+/* Is this group to run? All are, unless FAIRY_ONLY names some (see run.sh). */
+int	wanted(const char *group) {
+	const char	*only = getenv("FAIRY_ONLY");
+	size_t		n = strlen(group);
+
+	if (!only || !*only)
+		return 1;
+	for (const char *s = only; (s = strstr(s, group)); s += n)
+		if ((s == only || s[-1] == ' ') && (!s[n] || s[n] == ' '))
+			return 1;
+	return 0;
+}
+
 /* Splits args on spaces, "''" standing for an empty argument; returns argc. */
 int	split_args(const char *args, char **argv) {
 	static char	buf[1024];

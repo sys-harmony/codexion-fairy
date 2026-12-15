@@ -173,20 +173,23 @@ int	main(void) {
 
 	fairy_setup();
 	snprintf(hung, sizeof(hung), "/tmp/codexion-fairy.hung.%d", (int)getpid());
-	if (!g_philo) {
+	if (wanted("burnout") && !g_philo)
 		RUN_GROUP("burnout", g_burnouts);
+	else if (wanted("burnout"))
+		RUN_GROUP("deaths", g_deaths);
+	if (wanted("liveness") && !g_philo)
 		group("liveness · edf", g_edf, ARRAY_SIZE(g_edf));
-		ladder(g_ladder, ARRAY_SIZE(g_ladder));
-		RUN_GROUP("drift", g_drift);
-		RUN_GROUP("CPU", g_cpu);
+	else if (wanted("liveness"))
+		group("nobody dies", g_lives, ARRAY_SIZE(g_lives));
+	if (wanted("ladder"))
+		ladder(g_philo ? g_philo_ladder : g_ladder, ARRAY_SIZE(g_ladder));
+	if (wanted("drift"))
+		run_group("drift", g_philo ? g_philo_drift : g_drift, 1);
+	if (wanted("cpu"))
+		run_group("CPU", g_philo ? g_philo_cpu : g_cpu, 1);
+	if (wanted("liveness") && !g_philo) {
 		g_lenient = 1;
 		group("liveness · fifo", g_fifo, ARRAY_SIZE(g_fifo));
-	} else {
-		RUN_GROUP("deaths", g_deaths);
-		group("nobody dies", g_lives, ARRAY_SIZE(g_lives));
-		ladder(g_philo_ladder, ARRAY_SIZE(g_philo_ladder));
-		RUN_GROUP("drift", g_philo_drift);
-		RUN_GROUP("CPU", g_philo_cpu);
 	}
 	unlink(hung);
 	return fairy_summary();
