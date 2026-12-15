@@ -337,11 +337,39 @@ static int	settle(t_who *w, int n, int id, long ts, const t_params *p) {
 	return 1;
 }
 
+/* A neighbour who compiles has the dongle between them, both of them at a
+ * table of two: what is left to take? Once it is done compiling, only the
+ * cooldown forbids it. */
+static void	check_neighbours(t_who *w, int n, int id, long ts, const t_params *p) {
+	int	with[2], busy = 0, left = 2;
+
+	for (int side = -1; side <= (n == 2 ? -1 : 1); side += 2) {
+		int	other = (id - 1 + side + n) % n + 1;
+
+		if (w[other].state == WORK && !w[other].done) {
+			with[busy++] = other;
+			left -= n == 2 ? 2 : 1;
+		}
+	}
+	for (int i = 0; i < busy && w[id].held > left; i++) {
+		if (settle(w, n, with[i], ts, p)) {
+			left += n == 2 ? 2 : 1;
+			with[i--] = with[--busy];
+		} else if (p->cooldown > 0 && ts >= w[with[i]].since + p->work - 1)
+			fail_at("takes a dongle released at %ld: its cooldown of %ld ms ends at %ld",
+				w[with[i]].since + p->work, p->cooldown, w[with[i]].since + p->work + p->cooldown);
+	}
+	if (w[id].held > left && busy == 2)
+		fail_at("takes a %s, while %ss %d and %d are %s with both of its own", g_words->thing, g_words->who,
+			with[0], with[1], g_words->working);
+	if (w[id].held > left)
+		fail_at("takes the %s %s %d is %s with", g_words->thing, g_words->who, with[0], g_words->working);
+}
+
 /* Who may hold what: checked each time someone takes one. On a round table,
  * two neighbours share a dongle: together they hold at most three (two when
- * they are the only two), unless one is done compiling: then the cooldown is
- * what forbids it. All of them hold at most n. In the bonus, the forks are in
- * the middle: n at most, and that is all. */
+ * they are the only two). All of them hold at most n. In the bonus, the forks
+ * are in the middle: n at most, and that is all. */
 static void	check_holdings(t_who *w, int n, int id, long ts, const t_params *p) {
 	int	total = 0;
 
@@ -349,19 +377,15 @@ static void	check_holdings(t_who *w, int n, int id, long ts, const t_params *p) 
 		fail_at("%s %d holds %d %ss", g_words->who, id, w[id].held, g_words->thing);
 	if (n == 1 && w[id].held > 1)
 		fail_at("%s 1 takes a second %s: there is only one on the table", g_words->who, g_words->thing);
+	if (n > 1 && g_philo != 2)
+		check_neighbours(w, n, id, ts, p);
 	for (int side = -1; side <= 1 && g_philo != 2; side += 2) {
 		int	other = (id - 1 + side + n) % n + 1;
 		int	max = n == 2 ? 2 : 3;
 
 		if (other != id && w[id].held + w[other].held > max)
-			settle(w, n, other, ts, p);
-		if (other == id || w[id].held + w[other].held <= max)
-			continue ;
-		if (p->cooldown > 0 && w[other].state == WORK && ts >= w[other].since + p->work - 1)
-			fail_at("takes a dongle released at %ld: its cooldown of %ld ms ends at %ld",
-				w[other].since + p->work, p->cooldown, w[other].since + p->work + p->cooldown);
-		fail_at("%s %d and %s %d hold %d %ss: as neighbours, they share one", g_words->who, id,
-			g_words->who, other, w[id].held + w[other].held, g_words->thing);
+			fail_at("%s %d and %s %d hold %d %ss: as neighbours, they share one", g_words->who, id,
+				g_words->who, other, w[id].held + w[other].held, g_words->thing);
 	}
 	for (int i = 1; i <= n; i++)
 		total += w[i].held;
