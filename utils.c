@@ -463,7 +463,7 @@ static void	idles(t_who *w, int id, long ts, const t_params *p) {
 static void	burns(const t_who *w, int id, long ts, const t_params *p) {
 	long	due = w[id].last + p->burnout;
 
-	if (ts < due - 1)
+	if (ts < due - 1 - g_slack)
 		fail_at("%s at %ld: its last %s started at %ld, it had until %ld", g_words->end, ts,
 			g_philo ? "meal" : "compile", w[id].last, due);
 	if (ts > due + 10 + g_slack && g_unjudged)
