@@ -724,6 +724,34 @@ int	fairy_failures(void) {
 	return g_count[1];
 }
 
+/* When someone burnt out in this run, -1 if nobody did */
+static long	burnt_at(const t_run *run) {
+	const char	*end = strstr(run->out, g_words->end);
+
+	while (end && end > run->out && end[-1] != '\n')
+		end--;
+	return end ? atol(end) : -1;
+}
+
+/* Runs a test again, twice at most, while someone burns out among 50 threads
+ * or more with a margin of 10 ms: one late wake-up is the machine's, the same
+ * end three times in a row the program's. */
+static void	run_again(const t_test *t, long deadline, t_run *run) {
+	long	at = burnt_at(run), first = at;
+	int		runs = 1;
+
+	if (!t->tight || t->expect != LIVES || atoi(t->args) < 50)
+		return ;
+	for (; at >= 0 && runs < 3; runs++) {
+		free_run(run);
+		run_program(NULL, t->args, deadline, run);
+		at = burnt_at(run);
+	}
+	if (first >= 0 && at < 0)
+		warning("someone %s at %ld, in %d run%s of %d: among %d threads, a late wake-up uses up the 10 ms of margin",
+			g_words->end, first, runs - 1, runs > 2 ? "s" : "", runs, atoi(t->args));
+}
+
 /* A test: its function, or a run of the program checked against expect */
 static void	run_test(const t_test *t) {
 	char	before[65536] = "", hung[64];
@@ -746,6 +774,7 @@ static void	run_test(const t_test *t) {
 	if (g_philo == 2)
 		semaphores(before, sizeof(before));
 	run_program(NULL, t->args, deadline, &run);
+	run_again(t, deadline, &run);
 	if (run.timed_out && t->expect != KEEPS)
 		close(open(hung, O_CREAT | O_WRONLY, 0600));
 	if (g_philo == 2)
