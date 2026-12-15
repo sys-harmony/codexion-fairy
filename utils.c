@@ -854,7 +854,10 @@ void	check_ending(const char *args, t_expect expect, const t_run *run) {
 		return ;
 	}
 	if (!*run->out && (expect == KEEPS || !run->timed_out)) {
-		fprintf(stderr, "↳ nothing on the standard output in %ld ms\n", run->ms);
+		if (!run->timed_out && (*run->err || WEXITSTATUS(run->status)))
+			fprintf(stderr, "↳ refuses these arguments, though they are valid (exit status %d)\n", WEXITSTATUS(run->status));
+		else
+			fprintf(stderr, "↳ nothing on the standard output in %ld ms\n", run->ms);
 		show_err(run);
 		_exit(1);
 	}
