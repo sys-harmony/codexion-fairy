@@ -1010,7 +1010,7 @@ cpu_busy() {
     a=$(head -n 1 /proc/stat 2> /dev/null); sleep 0.3; b=$(head -n 1 /proc/stat 2> /dev/null)
     awk -v a="$a" -v b="$b" 'BEGIN {
         n = split(a, x); split(b, y); for (i = 2; i <= n; i++) { t += y[i] - x[i]; if (i == 5 || i == 6) idle += y[i] - x[i] }
-        printf "%d", t > 0 ? 100 * (t - idle) / t : 0 }'
+        printf "%d", (t > 0 ? 100 * (t - idle) / t : 0) }'
 }
 step ⏱️ Timing
 BUSY=$(cpu_busy)
