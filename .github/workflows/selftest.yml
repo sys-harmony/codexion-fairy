@@ -1,0 +1,48 @@
+name: selftest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  selftest:
+    name: selftest (${{ matrix.os }}, ${{ matrix.awk }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22.04 with mawk, its default awk, as on 42's machines; the latest
+        # Ubuntu with gawk
+        include:
+          - os: ubuntu-22.04
+            awk: mawk
+          - os: ubuntu-latest
+            awk: gawk
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install valgrind, ${{ matrix.awk }} and norminette
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq valgrind ${{ matrix.awk }}
+          sudo update-alternatives --set awk /usr/bin/${{ matrix.awk }}
+          pipx install norminette
+
+      # AddressSanitizer and ThreadSanitizer may crash at start when mmap is randomized with more bits
+      - name: Let the sanitizers start
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Run the tester on its reference projects and on each bug
+        run: selftest/selftest.sh
+        env:
+          SELFTEST_LOGS: ${{ runner.temp }}/traces
+
+      - name: Keep the traces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: traces-${{ matrix.os }}
+          path: ${{ runner.temp }}/traces

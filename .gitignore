@@ -1,0 +1,4 @@
+valgrind.log
+sanitizer.log
+trace.log
+threads.log
