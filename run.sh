@@ -824,10 +824,10 @@ rules_job() {
     [[ -z $left ]] || echo "fail: make fclean leaves: $left"
 }
 
-# check_clean_rules: the verdict of rules_job, started with `job rules rules_job`
+# check_clean_rules [label]: the verdict of rules_job, started with `job rules rules_job`
 check_clean_rules() {
     local issues=() notes=() line
-    step 🧼 "Clean rules"
+    step 🧼 "${1:-Clean rules}"
     await rules
     [[ $(rc rules) -eq 0 ]] || notes+=("could not copy the project to try the rules")
     while IFS= read -r line; do
@@ -941,7 +941,7 @@ check_part() {
     build "$(label Build)"
     rm -rf "$TMP/rules"
     job rules rules_job
-    check_clean_rules
+    check_clean_rules "$(label "Clean rules")"
     cd "$ROOT" || exit 1
 
     # Each source compiled again without builtins: printf stays printf
