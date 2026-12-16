@@ -106,16 +106,22 @@ extern int				*g_loose;	// shared too: the log is not quite the subject's, see c
 // =============================
 // 📋 Function prototype(s)
 // =============================
+// utils.c: running the program
 void		fairy_setup(void);
 int			wanted(const char *group);
 int			split_args(const char *args, char **argv);
+void		append(char **buf, size_t *len, size_t *cap, const char *data, size_t n);
 void		run_program(const char *const *prefix, const char *args, long deadline_ms, t_run *run);
 void		run_shown(const char *args, t_expect expect, long deadline_ms, t_run *run);
 void		free_run(t_run *run);
+
+// log.c: what a run shows
+long		expected_ms(const char *args, t_expect expect);
+int			too_few_cores(const char *args);
 void		check_format(const char *const *args);
+void		reword(t_run *run);
 void		check_log(const char *args, t_expect expect, int tight, const t_run *run);
 void		check_ending(const char *args, t_expect expect, const t_run *run);
-long		expected_ms(const char *args, t_expect expect);
 
 void		die(const char *what) __attribute__((noreturn));
 void		fail(const char *fmt, ...)

@@ -1080,7 +1080,7 @@ step 🔨 "Test build"
 issues=()
 for t in args_tests sim_tests tool_tests fault_tests; do
     job "b_$t" cc -g -Wall -Wextra -Wno-missing-field-initializers -Wno-format-truncation -I"$TESTER" \
-        "$TESTER/$t.c" "$TESTER/utils.c" -o "$TMP/$t"
+        "$TESTER/$t.c" "$TESTER/utils.c" "$TESTER/log.c" -o "$TMP/$t"
 done
 for p in $PARTS; do
     IFS=: read -r dir name pfx <<< "$p"
