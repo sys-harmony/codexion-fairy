@@ -19,10 +19,23 @@ jobs:
             awk: mawk
           - os: ubuntu-latest
             awk: gawk
+    # A fork's pull request cannot read the private repository: skipped there
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          path: codexion-fairy
+
+      # The reference projects and the bugs are solutions to 42's subjects: they
+      # are in a private repository, read with a deploy key
+      - uses: actions/checkout@v7
+        with:
+          repository: sys-harmony/fairy-selftest
+          ssh-key: ${{ secrets.SELFTEST_DEPLOY_KEY }}
+          persist-credentials: false
+          path: fairy-selftest
 
       - name: Install valgrind, ${{ matrix.awk }} and norminette
         run: |
@@ -36,7 +49,7 @@ jobs:
         run: sudo sysctl -w vm.mmap_rnd_bits=28
 
       - name: Run the tester on its reference projects and on each bug
-        run: selftest/selftest.sh
+        run: codexion-fairy/selftest/selftest.sh
         env:
           SELFTEST_LOGS: ${{ runner.temp }}/traces
 

@@ -2,7 +2,9 @@
 # selftest.sh [case...]: the tester tests itself. It must pass the reference
 # projects, Codexion in project/ and Philosophers in philo/, with no warning
 # but those that depend on the machine (too few cores, too busy), and fail
-# each copy of them that a patch of bugs/ breaks. The header of a patch says:
+# each copy of them that a patch of bugs/ breaks. All are solutions to the
+# subjects, hence in a private repository: fairy-selftest, cloned beside this
+# one, or the folder SELFTEST_FIXTURES names. The header of a patch says:
 #   project: philo   it breaks philo/ (project/ otherwise)
 #   only: <runs>     the runs that show the bug, the only ones done (FAIRY_ONLY)
 #   exit: 0          the bug only warns
@@ -16,6 +18,11 @@ set -u
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(dirname "$SELF")
 TESTER=$(basename "$REPO")
+FIXTURES=${SELFTEST_FIXTURES:-$(dirname "$REPO")/fairy-selftest/${TESTER%-fairy}}
+[[ -d $FIXTURES/project && -d $FIXTURES/philo && -d $FIXTURES/bugs ]] || {
+    echo "$0: no project, philo or bugs in $FIXTURES: they are solutions, hence in a private repository" >&2
+    exit 2
+}
 WORK=$(mktemp -d "/tmp/$TESTER selftest.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 [[ -z ${SELFTEST_LOGS:-} ]] || mkdir -p "$SELFTEST_LOGS" || exit 1
@@ -27,7 +34,7 @@ check() {
     local name=$1 patch=${2:-} dir=$WORK/$1 want=0 only="" rc line issues=() project=project
     [[ $name == reference-philo ]] && project=philo
     [[ -n $patch ]] && grep -q '^project: philo$' "$patch" && project=philo
-    mkdir "$dir" && cp -R "$SELF/$project/." "$dir" || return 1
+    mkdir "$dir" && cp -R "$FIXTURES/$project/." "$dir" || return 1
     if [[ -n $patch ]]; then
         patch -s -p1 -d "$dir" < "$patch" || { echo "✘ $name: the patch does not apply"; return 1; }
         want=$(sed -n 's/^exit: //p' "$patch")
@@ -60,8 +67,8 @@ check() {
 
 failed=0
 cases=("$@")
-[[ $# -gt 0 ]] || cases=(reference reference-philo $(cd "$SELF/bugs" && ls *.patch | sed 's/\.patch$//'))
+[[ $# -gt 0 ]] || cases=(reference reference-philo $(cd "$FIXTURES/bugs" && ls *.patch | sed 's/\.patch$//'))
 for name in "${cases[@]}"; do
-    if [[ $name == reference* ]]; then check "$name"; else check "$name" "$SELF/bugs/$name.patch"; fi || failed=1
+    if [[ $name == reference* ]]; then check "$name"; else check "$name" "$FIXTURES/bugs/$name.patch"; fi || failed=1
 done
 exit $failed
