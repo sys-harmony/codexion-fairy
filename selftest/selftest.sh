@@ -8,14 +8,15 @@
 #   exit: 0          the bug only warns
 #   expect: <line>   a line the output must have
 # With SELFTEST_LOGS set to a folder, the trace of each run is kept there. The
-# scenarios where nobody may burn out run once (FAIRY_REPEAT=1).
+# scenarios where nobody may burn out run once (FAIRY_REPEAT=1). The projects
+# are in a folder whose name has a space: paths must come through whole.
 
 set -u
 
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(dirname "$SELF")
 TESTER=$(basename "$REPO")
-WORK=$(mktemp -d "/tmp/$TESTER-selftest.XXXXXX") || exit 1
+WORK=$(mktemp -d "/tmp/$TESTER selftest.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 [[ -z ${SELFTEST_LOGS:-} ]] || mkdir -p "$SELFTEST_LOGS" || exit 1
 export FAIRY_REPEAT=${FAIRY_REPEAT:-1}
