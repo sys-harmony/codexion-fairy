@@ -163,7 +163,7 @@ Warnings, for Codexion and Philosophers:
 
 **Scenarios:** nine that must end in a burnout (one coder alone, a compile longer than the deadline, a cooldown that makes the times impossible, 100 coders...), eight where nobody may burn out under `edf`, two under `fifo`. For Philosophers, the evaluation's classics and those of the other testers: ten deaths, nine where nobody dies. Where nobody may burn out, each runs twice: a race does not show every time.
 
-**Arbitration:** two coders and a long cooldown, so that both wait in the queue when the dongles come back. Whoever waited first must be served, under `fifo` as under `edf`: the first to ask also has the nearest deadline. A log cannot tell the two schedulers apart, nor who waits for which dongle at a larger table: that part is for your evaluator.
+**Arbitration:** two coders and a long cooldown, so that both wait in the queue when the dongles come back. Whoever waited first must be served, under `fifo` as under `edf`: the first to ask also has the nearest deadline. A log cannot tell the two schedulers apart, nor who waits for which dongle at a larger table: that part is for your evaluator. They rarely differ anyway: every coder has the same times and asks right after refactoring, so whoever asks first always has the nearest deadline. A program that asks for both dongles at once serves the same order under both, and so do the scenarios here; they part only at the second dongle of a program that takes one, then waits for the other, and even there only in corner cases (no refactoring time and a long cooldown).
 
 **The ladder:** ten levels, each harder than the last, up to the limits of Philosophers' evaluation sheet, 200 philosophers and nothing under 60 ms (Codexion has no published sheet). It goes from `5 800 200 200 200 5 0 edf` to `200 190 60 60 60 5 0 edf`, through 50, then 200 threads and margins of 10 ms, and stops at the first level that fails. With 50 threads or more and a margin of 10 ms, a single late wake-up is enough for a burnout: the level is tried three times, and fails only if someone burns out each time. It takes a core for 25 threads to judge (200 on 8 cores, as on 42's machines): with fewer, a burnout there only warns.
 
@@ -199,7 +199,8 @@ codexion-fairy/
 ├── assets/banner.svg    # this page's banner
 ├── LICENSE              # MIT
 ├── run.sh               # the steps; its "fairy core" is shared by the four testers
-├── utils.c              # running the program, reading its log; the C fairy core
+├── utils.c              # running the program; the C fairy core
+├── log.c                # reading its log, line by line, against the subject's rules
 ├── codexion_fairy.h
 ├── calib.c              # how late this machine wakes a sleeping thread
 ├── args_tests.c         # invalid arguments
