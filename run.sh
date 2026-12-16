@@ -1084,15 +1084,15 @@ for t in args_tests sim_tests tool_tests fault_tests; do
 done
 for p in $PARTS; do
     IFS=: read -r dir name pfx <<< "$p"
-    srcs=$(part_sources "$dir" .c | sed "s|^|$ROOT/|" | xargs)
+    mapfile -t srcs < <(part_sources "$dir" .c)
     for kind in g tsan asan fault; do
         case $kind in
-            g) flags="" ;; tsan) flags=$TSAN ;; asan) flags=$ASAN ;;
-            fault) flags="$TESTER/fault.c -Wl,--wrap=malloc,--wrap=pthread_create,--wrap=fork" ;;
+            g) flags=() ;; tsan) flags=($TSAN) ;; asan) flags=($ASAN) ;;
+            fault) flags=("$TESTER/fault.c" -Wl,--wrap=malloc,--wrap=pthread_create,--wrap=fork) ;;
         esac
-        [[ $kind != g && -z $flags ]] && continue
+        [[ $kind != g && ${#flags[@]} -eq 0 ]] && continue
         [[ $kind == tsan && $name == philo_bonus ]] && continue
-        job "b_${name}_$kind" cc -g -pthread $flags $(includes "$dir") $srcs -o "$TMP/${name}_$kind"
+        job "b_${name}_$kind" cc -g -pthread "${flags[@]}" $(includes "$dir") "${srcs[@]/#/"$ROOT/"}" -o "$TMP/${name}_$kind"
     done
 done
 for t in args_tests sim_tests tool_tests fault_tests; do
@@ -1119,13 +1119,13 @@ for p in $PARTS; do
     wanted arguments $TIMED || break
     IFS=: read -r dir name pfx <<< "$p"
     step 🧪 "$(label Tests)"
-    env="FAIRY_SUBJECT=$name FAIRY_PROG=$ROOT/$dir/$name"
+    prog=$ROOT/$dir/$name
     if wanted arguments; then
-        queue "t_$name" "args_$name" with_env $env tests "arguments" "$TMP/args_tests"
+        queue "t_$name" "args_$name" with_env FAIRY_SUBJECT=$name FAIRY_PROG="$prog" tests "arguments" "$TMP/args_tests"
         await "args_$name"
     fi
     if wanted $TIMED; then
-        queue "t_$name" "sim_$name" with_env $env tests "simulation" "$TMP/sim_tests"
+        queue "t_$name" "sim_$name" with_env FAIRY_SUBJECT=$name FAIRY_PROG="$prog" tests "simulation" "$TMP/sim_tests"
     fi
     run_queue "t_$name"
 done

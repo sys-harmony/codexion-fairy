@@ -10,22 +10,66 @@
 static const char	*g_args;
 static const char	*g_kind;
 
+/* "\n  malloc at fn (src/f.c:12)": the call that failed, from the addresses
+ * fault.c left in path, or nothing. A program linked at a fixed address
+ * (ELF's ET_EXEC) has its own in its symbols; the others, from their start. */
+static const char	*where(const char *name, const char *path) {
+	static char		res[600];
+	const char		*prog = getenv("FAIRY_PROG");
+	char			cmd[4400], fn[200] = "", loc[4200] = "", cwd[4096], *more;
+	unsigned long	at = 0, start = 0;
+	unsigned short	type = 0;
+	FILE			*f;
+
+	if ((f = fopen(path, "r"))) {
+		if (fscanf(f, "%lx %lx", &at, &start) != 2)
+			at = 0;
+		fclose(f);
+	}
+	if (!at || !(f = fopen(prog, "r")))
+		return "";
+	if (fseek(f, 16, SEEK_SET) || fread(&type, sizeof(type), 1, f) != 1)
+		type = 0;
+	fclose(f);
+	snprintf(cmd, sizeof(cmd), "addr2line -f -e '%s' %#lx 2> /dev/null", prog, type == 2 ? at : at - start);
+	if (!(f = popen(cmd, "r")))
+		return "";
+	if (fscanf(f, "%199s %4199[^\n]", fn, loc) != 2 || *loc != '/' || !getcwd(cwd, sizeof(cwd)))
+		*loc = '\0';
+	pclose(f);
+	if ((more = strstr(loc, " (discriminator")))
+		*more = '\0';
+	if (*loc)
+		snprintf(res, sizeof(res), "\n  %s at %s (%.300s)", name, fn,
+			loc + (!strncmp(loc, cwd, strlen(cwd)) ? strlen(cwd) + 1 : 0));
+	return res;
+}
+
 static void	fail_one(void) {
 	long				nth = g_current->ms;
 	static const char	*what[] = {"malloc", "pthread_create", "fork"};
 	char				spec[64];
 	const char			*name = what[!strcmp(g_kind, "thread") ? 1 : !strcmp(g_kind, "fork") ? 2 : 0];
+	char				path[] = "/tmp/codexion-fairy.whereXXXXXX";
+	int					fd = mkstemp(path);
+	const char			*at;
 	t_run				run;
 
+	if (fd < 0)
+		die("fairy: mkstemp");
+	close(fd);
+	setenv("FAIRY_WHERE", path, 1);
 	snprintf(spec, sizeof(spec), "%s:%ld", g_kind, nth);
 	setenv("FAIRY_FAIL", spec, 1);
 	run_program(NULL, g_args, 3000, &run);
+	at = where(name, path);
+	unlink(path);
 	if (WIFSIGNALED(run.status) && !run.timed_out)
-		fail("crashes when %s call %ld fails: %s", name, nth, strsignal(WTERMSIG(run.status)));
+		fail("crashes when %s call %ld fails: %s%s", name, nth, strsignal(WTERMSIG(run.status)), at);
 	if (run.timed_out)
-		fail("still running %ld ms after %s call %ld failed: what was started must be stopped", run.ms, name, nth);
+		fail("still running %ld ms after %s call %ld failed: what was started must be stopped%s", run.ms, name, nth, at);
 	if (run.left)
-		fail("processes still running after %s call %ld failed and the program exited", name, nth);
+		fail("processes still running after %s call %ld failed and the program exited%s", name, nth, at);
 	if (strstr(run.err, "ERROR: AddressSanitizer")) {
 		fputs(run.err, stderr);
 		_exit(1);

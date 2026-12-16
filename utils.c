@@ -15,6 +15,7 @@ double			g_slack = 2;
 double			g_slack_heavy = 2;
 const t_test	*g_current;
 int				*g_hung;
+int				*g_loose;
 
 static const t_words	g_codexion_words = {
 	"has taken a dongle", "is compiling", "is debugging", "is refactoring", "burned out",
@@ -36,9 +37,10 @@ void	fairy_setup(void) {
 	if (slack && atof(slack) > 0)
 		g_slack = atof(slack);
 	g_slack_heavy = heavy && atof(heavy) > 0 ? atof(heavy) : g_slack;
-	g_hung = mmap(NULL, sizeof(*g_hung), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	g_hung = mmap(NULL, 2 * sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
 	if (g_hung == MAP_FAILED)
 		die("fairy: mmap");
+	g_loose = g_hung + 1;
 }
 
 /* Is this group to run? All are, unless FAIRY_ONLY names some (see run.sh). */
@@ -335,11 +337,39 @@ static int	settle(t_who *w, int n, int id, long ts, const t_params *p) {
 	return 1;
 }
 
+/* A neighbour who compiles has the dongle between them, both of them at a
+ * table of two: what is left to take? Once it is done compiling, only the
+ * cooldown forbids it. */
+static void	check_neighbours(t_who *w, int n, int id, long ts, const t_params *p) {
+	int	with[2], busy = 0, left = 2;
+
+	for (int side = -1; side <= (n == 2 ? -1 : 1); side += 2) {
+		int	other = (id - 1 + side + n) % n + 1;
+
+		if (w[other].state == WORK && !w[other].done) {
+			with[busy++] = other;
+			left -= n == 2 ? 2 : 1;
+		}
+	}
+	for (int i = 0; i < busy && w[id].held > left; i++) {
+		if (settle(w, n, with[i], ts, p)) {
+			left += n == 2 ? 2 : 1;
+			with[i--] = with[--busy];
+		} else if (p->cooldown > 0 && ts >= w[with[i]].since + p->work - 1)
+			fail_at("takes a dongle released at %ld: its cooldown of %ld ms ends at %ld",
+				w[with[i]].since + p->work, p->cooldown, w[with[i]].since + p->work + p->cooldown);
+	}
+	if (w[id].held > left && busy == 2)
+		fail_at("takes a %s, while %ss %d and %d are %s with both of its own", g_words->thing, g_words->who,
+			with[0], with[1], g_words->working);
+	if (w[id].held > left)
+		fail_at("takes the %s %s %d is %s with", g_words->thing, g_words->who, with[0], g_words->working);
+}
+
 /* Who may hold what: checked each time someone takes one. On a round table,
  * two neighbours share a dongle: together they hold at most three (two when
- * they are the only two), unless one is done compiling: then the cooldown is
- * what forbids it. All of them hold at most n. In the bonus, the forks are in
- * the middle: n at most, and that is all. */
+ * they are the only two). All of them hold at most n. In the bonus, the forks
+ * are in the middle: n at most, and that is all. */
 static void	check_holdings(t_who *w, int n, int id, long ts, const t_params *p) {
 	int	total = 0;
 
@@ -347,19 +377,15 @@ static void	check_holdings(t_who *w, int n, int id, long ts, const t_params *p) 
 		fail_at("%s %d holds %d %ss", g_words->who, id, w[id].held, g_words->thing);
 	if (n == 1 && w[id].held > 1)
 		fail_at("%s 1 takes a second %s: there is only one on the table", g_words->who, g_words->thing);
+	if (n > 1 && g_philo != 2)
+		check_neighbours(w, n, id, ts, p);
 	for (int side = -1; side <= 1 && g_philo != 2; side += 2) {
 		int	other = (id - 1 + side + n) % n + 1;
 		int	max = n == 2 ? 2 : 3;
 
 		if (other != id && w[id].held + w[other].held > max)
-			settle(w, n, other, ts, p);
-		if (other == id || w[id].held + w[other].held <= max)
-			continue ;
-		if (p->cooldown > 0 && w[other].state == WORK && ts >= w[other].since + p->work - 1)
-			fail_at("takes a dongle released at %ld: its cooldown of %ld ms ends at %ld",
-				w[other].since + p->work, p->cooldown, w[other].since + p->work + p->cooldown);
-		fail_at("%s %d and %s %d hold %d %ss: as neighbours, they share one", g_words->who, id,
-			g_words->who, other, w[id].held + w[other].held, g_words->thing);
+			fail_at("%s %d and %s %d hold %d %ss: as neighbours, they share one", g_words->who, id,
+				g_words->who, other, w[id].held + w[other].held, g_words->thing);
 	}
 	for (int i = 1; i <= n; i++)
 		total += w[i].held;
@@ -642,28 +668,155 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	free(w);
 }
 
-/* A line of the simulation in the output */
-static int	has_log_line(const char *out) {
-	const char	*what;
-	long		ts;
-	int			id;
+/* ************************************************************************** */
+/*                    a log that is not quite the subject's                   */
+/* ************************************************************************** */
 
-	for (const char *l = out; *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : l + strlen(l))
-		if (parse_line(l, strcspn(l, "\n"), &ts, &id, &what))
-			return 1;
-	return 0;
+/* The next line of a text, without its colour codes ("\e[1;92m"), in line:
+ * returns its length there, -1 if it held nothing but codes, -2 at the end.
+ * codes, if any, is where the first of them starts. */
+static int	plain_line(const char **text, char *line, size_t size, const char **codes) {
+	const char	*l = *text, *end = l + strcspn(l, "\n");
+	int			n = 0, coded = 0;
+
+	if (!*l)
+		return -2;
+	*text = end + (*end == '\n');
+	for (; l < end; l++) {
+		if (*l == '\033' && l[1] == '[') {
+			if (codes && !*codes)
+				*codes = l;
+			for (l += 2, coded = 1; l < end && (*l < '@' || *l > '~'); l++)
+				;
+		} else if (n + 1 < (int)size)
+			line[n++] = *l;
+	}
+	line[n] = '\0';
+	return n || !coded ? n : -1;
+}
+
+/* The state a line tells of, in the subject's words, whatever its own:
+ * "0 1 has taken the dongle 4" is "has taken a dongle". NULL if none. */
+static const char	*loose_state(const char *line, long *ts, int *id) {
+	static const char *const	keys[2][5] = {
+		{"taken", "compiling", "debugging", "refactoring", "burn"},
+		{"taken", "eating", "sleeping", "thinking", "died"}};
+	const char *const			words[] = {g_words->take, g_words->work, g_words->rest, g_words->idle, g_words->end};
+	char						*end;
+
+	line += strspn(line, " [(");
+	if (!isdigit((unsigned char)*line))
+		return NULL;
+	*ts = strtol(line, &end, 10);
+	end += strcspn(end, "0123456789");
+	if (!*end)
+		return NULL;
+	*id = strtol(end, &end, 10);
+	for (int i = 0; i < 5; i++)
+		if (strstr(end, keys[g_philo != 0][i]))
+			return words[i];
+	return NULL;
+}
+
+/* The log without its colour codes. If the words are not the subject's either
+ * (g_loose is 2), in the subject's, without the lines that tell of no state. */
+static void	reword(t_run *run) {
+	char		line[512], right[128], *out = NULL;
+	const char	*text = run->out, *state;
+	size_t		len = 0, cap = 0;
+	long		ts;
+	int			n, id;
+
+	append(&out, &len, &cap, "", 0);
+	while ((n = plain_line(&text, line, sizeof(line) - 1, NULL)) != -2) {
+		if (*g_loose == 1 && n >= 0) {
+			if (text[-1] == '\n')
+				line[n++] = '\n';
+			append(&out, &len, &cap, line, n);
+		} else if (n > 0 && (state = loose_state(line, &ts, &id)))
+			append(&out, &len, &cap, right, snprintf(right, sizeof(right), "%ld %d %s\n", ts, id, state));
+	}
+	free(run->out);
+	run->out = out;
+	run->out_len = len;
 }
 
 /* The first lines of stderr, indented, under a failure */
 static void	show_err(const t_run *run) {
-	int	n = 0;
+	const char	*text = run->err;
+	char		line[512];
+	int			n, shown = 0;
 
-	for (const char *l = run->err; *l && n < 4; n++) {
-		int	len = strcspn(l, "\n");
+	while (shown < 4 && (n = plain_line(&text, line, sizeof(line), NULL)) != -2)
+		if (n > 0 && ++shown)
+			fprintf(stderr, "  %s\n", line);
+}
 
-		fprintf(stderr, "  %.*s\n", len, l);
-		l += len + (l[len] == '\n');
+/* Every line of a few runs, word for word. A difference is told once, here:
+ * the other tests then read the log as if it were right (g_loose), and judge
+ * what it says. Colours alone only warn: a terminal does not show the codes. */
+void	check_format(const char *const *args) {
+	char		line[512], right[128], words[2048] = "", other[600] = "", code[32] = "";
+	const char	*text, *codes = NULL, *state, *told[5] = {NULL};
+	size_t		len = 0;
+	long		ts;
+	int			n, id, lines = 0, foreign = 0;
+	t_run		run;
+
+	for (; *args; args++) {
+		run_shown(*args, BURNS, 5000, &run);
+		text = run.out;
+		while ((n = plain_line(&text, line, sizeof(line), &codes)) != -2) {
+			if (codes && !*code)
+				snprintf(code, sizeof(code), "\\e%.*s", (int)strcspn(codes + 1, "m") + 1, codes + 1);
+			if (n == -1)
+				continue ;
+			if (!(state = loose_state(line, &ts, &id))) {
+				if (!foreign++)
+					snprintf(other, sizeof(other), "%s", line);
+				continue ;
+			}
+			lines++;
+			snprintf(right, sizeof(right), "%ld %d %s", ts, id, state);
+			if (!strcmp(line, right))
+				continue ;
+			for (n = 0; told[n] && told[n] != state; n++)
+				;
+			if (told[n])
+				continue ;
+			told[n] = state;
+			len += snprintf(words + len, sizeof(words) - len, "  \"%.200s\" for \"%s\"\n", line, right);
+		}
+		if (!lines && !args[1]) {
+			fprintf(stderr, "↳ no log in what it prints: \"<timestamp_in_ms> <%s> <state>\" expected\n", g_words->who);
+			show_err(&run);
+			_exit(1);
+		}
+		free_run(&run);
 	}
+	*g_loose = *words || foreign ? 2 : *code != '\0';
+	if (*words)
+		fprintf(stderr, "↳ not the subject's words:\n%s", words);
+	if (foreign)
+		fprintf(stderr, "↳ a line the subject does not have: \"%s\"\n", other);
+	if (*code)
+		warning("colour codes in the log (%s...): a terminal hides them, a file or a script does not", code);
+	if (*g_loose == 2) {
+		fprintf(stderr, "  " DIM "told once: the other tests read the log as if it were right" RESET "\n");
+		_exit(1);
+	}
+}
+
+/* A line of the simulation in the output, coloured or not */
+static int	has_log_line(const char *out) {
+	char	line[512];
+	long	ts;
+	int		id, n;
+
+	while ((n = plain_line(&out, line, sizeof(line), NULL)) != -2)
+		if (n > 0 && loose_state(line, &ts, &id))
+			return 1;
+	return 0;
 }
 
 /* Through a pipe, printf keeps its lines until the exit, and a process killed
@@ -674,6 +827,8 @@ void	run_shown(const char *args, t_expect expect, long deadline_ms, t_run *run) 
 	static const char *const	line_by_line[] = {"stdbuf", "-oL", NULL};
 
 	run_program(g_philo == 2 || expect == KEEPS ? line_by_line : NULL, args, deadline_ms, run);
+	if (*g_loose)
+		reword(run);
 }
 
 /* How the run ended, against what was expected. */
@@ -699,7 +854,10 @@ void	check_ending(const char *args, t_expect expect, const t_run *run) {
 		return ;
 	}
 	if (!*run->out && (expect == KEEPS || !run->timed_out)) {
-		fprintf(stderr, "↳ nothing on the standard output in %ld ms\n", run->ms);
+		if (!run->timed_out && (*run->err || WEXITSTATUS(run->status)))
+			fprintf(stderr, "↳ refuses these arguments, though they are valid (exit status %d)\n", WEXITSTATUS(run->status));
+		else
+			fprintf(stderr, "↳ nothing on the standard output in %ld ms\n", run->ms);
 		show_err(run);
 		_exit(1);
 	}

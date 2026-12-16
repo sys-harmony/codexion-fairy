@@ -88,7 +88,7 @@ A Codexion whose dongles ignore their cooldown:
 ║            OH NO... YOU FAILED!            ║
 ╚════════════════════════════════════════════╝
 
-✘ Tests · 9/91 tests failed · 80.48s
+✘ Tests · 9/92 tests failed · 80.98s
 ```
 
 And one that reads its stop flag without the mutex:
@@ -106,6 +106,7 @@ And one that reads its stop flag without the mutex:
 
 Only what did not pass is listed, each time with its reason. A log that breaks a rule shows the line that broke it, marked `◀`, under the two lines before it.
 
+- A log that is not worded as the subject's fails once, with its lines next to the subject's. The other tests then read it by its keywords, and still find the bugs underneath.
 - A thread report comes down to where it starts in your code: both sides of a data race, both locks of an inversion. AddressSanitizer's and Valgrind's are summed up the same way, once per issue.
 - The full reports are kept in `codexion-fairy/threads.log`, `sanitizer.log` and `valgrind.log`, never printed: `-v` adds the tests that passed, not thousands of lines.
 
@@ -115,6 +116,7 @@ A **failure** is a bug or a clear subject violation. A **warning** is something 
 
 Warnings, for Codexion and Philosophers:
 
+- colour codes in the log, when they are all that differs from the subject's: a terminal hides them, a file or a script does not
 - what this machine may be to blame for: a burnout announced over 10 ms late but within the tolerance measured here, a sleep that wakes up late, a burnout with a margin of 10 ms or less when the machine is too noisy, too busy or short of cores to tell
 - timestamps that go back: the time is not taken under the print lock
 - a program that burns over half a core on a quiet table (busy waiting), or someone done more than twice over the count
@@ -144,7 +146,7 @@ Warnings, for Codexion and Philosophers:
 | 🌍 Global variables | none (failure); a `static` outside any function warns |
 | 🧮 Priority queue | Codexion: a heap of your own, by its name (warning) |
 | ⏱️ Timing | how late this machine wakes a thread that sleeps 1 ms, among 16 threads and among 200: the tolerance the timing checks add; whether something else keeps the CPU busy |
-| 🧪 Tests | invalid arguments, then the scenarios below, their log read back |
+| 🧪 Tests | invalid arguments, the log's format, then the scenarios below, their log read back |
 | 💥 Faults | each `malloc`, `pthread_create` and `fork` of a short run failing in turn: no crash, no hang, no process left behind |
 | 🧵 Thread checks | ThreadSanitizer, Helgrind, DRD, AddressSanitizer and Valgrind's leak check, on short runs |
 
@@ -152,8 +154,8 @@ Warnings, for Codexion and Philosophers:
 
 **The log**, line by line, whatever the scenario:
 
-- every line is `<timestamp_in_ms> <id> <state>`, with one of the subject's five states, and nothing follows a burnout
-- nobody takes a dongle while compiling or debugging, compiles with fewer than two, or compiles beside a neighbour who does; alone at the table, a coder takes the only dongle and never compiles
+- every line is `<timestamp_in_ms> <id> <state>`, with one of the subject's five states, word for word (checked first, on two runs), and nothing follows a burnout
+- nobody takes a dongle while compiling or debugging, or one that a neighbour is compiling with; nobody compiles with fewer than two, or beside a neighbour who does; alone at the table, a coder takes the only dongle and never compiles
 - a dongle is not used again before its cooldown is over
 - compile, debug and refactor last at least their time
 - a burnout is announced within 10 ms of the deadline (last compile start + `time_to_burnout`), plus the machine's tolerance, and nobody outlives theirs
@@ -167,7 +169,7 @@ Warnings, for Codexion and Philosophers:
 
 **Drift and CPU:** 10 seconds with a margin of 10 ms, for a program that slips a little each round; and the CPU a quiet table of five burns: over half a core, it waits busy.
 
-**Faults:** each `malloc` (12 at most, from the first to the last), each `pthread_create` and, in the bonus, each `fork` fails in turn. The program must stop by itself within 3 seconds: a crash, a hang (threads started before the failure, waiting forever) or a process left running fails.
+**Faults:** each `malloc` (12 at most, from the first to the last), each `pthread_create` and, in the bonus, each `fork` fails in turn. The program must stop by itself within 3 seconds: a crash, a hang (threads started before the failure, waiting forever) or a process left running fails, with the line of your code whose call failed.
 
 **Thread checks:** a run to its count, a burnout alone, a burnout among others, under each tool. A data race, a lock order that can deadlock, a mutex misused, an invalid access, a leak fail.
 
