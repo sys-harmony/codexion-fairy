@@ -106,7 +106,7 @@ And one that reads its stop flag without the mutex:
 
 Only what did not pass is listed, each time with its reason. A log that breaks a rule shows the line that broke it, marked `◀`, under the two lines before it.
 
-- A log that is not worded as the subject's fails once, with its lines next to the subject's. The other tests then read it by its keywords, and still find the bugs underneath.
+- A log that is not worded or spaced as the subject's (tabs included) fails once, with its lines next to the subject's. The other tests then read it by its keywords, and still find the bugs underneath.
 - A thread report comes down to where it starts in your code: both sides of a data race, both locks of an inversion. AddressSanitizer's and Valgrind's are summed up the same way, once per issue.
 - The full reports are kept in `codexion-fairy/threads.log`, `sanitizer.log` and `valgrind.log`, never printed: `-v` adds the tests that passed, not thousands of lines.
 
