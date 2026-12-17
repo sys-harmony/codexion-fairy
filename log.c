@@ -506,7 +506,8 @@ static int	plain_line(const char **text, char *line, size_t size, const char **c
 }
 
 /* The state a line tells of, in the subject's words, whatever its own:
- * "0 1 has taken the dongle 4" is "has taken a dongle". NULL if none. */
+ * "0 1 has taken the dongle 4", or "\t0\t1\thas taken a dongle", is "has
+ * taken a dongle". NULL if none. */
 static const char	*loose_state(const char *line, long *ts, int *id) {
 	static const char *const	keys[2][5] = {
 		{"taken", "compiling", "debugging", "refactoring", "burn"},
@@ -514,7 +515,7 @@ static const char	*loose_state(const char *line, long *ts, int *id) {
 	const char *const			words[] = {g_words->take, g_words->work, g_words->rest, g_words->idle, g_words->end};
 	char						*end;
 
-	line += strspn(line, " [(");
+	line += strspn(line, " \t[(");
 	if (!isdigit((unsigned char)*line))
 		return NULL;
 	*ts = strtol(line, &end, 10);
@@ -562,11 +563,26 @@ static void	show_err(const t_run *run) {
 			fprintf(stderr, "  %s\n", line);
 }
 
+/* A line as shown in a message: its tabs written \t, a terminal turns them
+ * into spaces */
+static const char	*visible(const char *line, char *out, size_t size) {
+	size_t	n = 0;
+
+	for (; *line && n + 3 < size; line++) {
+		if (*line == '\t')
+			out[n++] = '\\', out[n++] = 't';
+		else
+			out[n++] = *line;
+	}
+	out[n] = '\0';
+	return out;
+}
+
 /* Every line of a few runs, word for word. A difference is told once, here:
  * the other tests then read the log as if it were right (g_loose), and judge
  * what it says. Colours alone only warn: a terminal does not show the codes. */
 void	check_format(const char *const *args) {
-	char		line[512], right[128], words[2048] = "", other[600] = "", code[32] = "";
+	char		line[512], right[128], shown[256], words[2048] = "", other[600] = "", code[32] = "";
 	const char	*text, *codes = NULL, *state, *told[5] = {NULL};
 	size_t		len = 0;
 	long		ts;
@@ -583,7 +599,7 @@ void	check_format(const char *const *args) {
 				continue ;
 			if (!(state = loose_state(line, &ts, &id))) {
 				if (!foreign++)
-					snprintf(other, sizeof(other), "%s", line);
+					visible(line, other, sizeof(other));
 				continue ;
 			}
 			lines++;
@@ -595,7 +611,7 @@ void	check_format(const char *const *args) {
 			if (told[n])
 				continue ;
 			told[n] = state;
-			len += snprintf(words + len, sizeof(words) - len, "  \"%.200s\" for \"%s\"\n", line, right);
+			len += snprintf(words + len, sizeof(words) - len, "  \"%.200s\" for \"%s\"\n", visible(line, shown, sizeof(shown)), right);
 		}
 		if (!lines && !args[1]) {
 			fprintf(stderr, "↳ no log in what it prints: \"<timestamp_in_ms> <%s> <state>\" expected\n", g_words->who);
