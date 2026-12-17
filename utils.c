@@ -3,7 +3,7 @@
 /*
  * The program runs as the evaluator runs it: built by its Makefile, given
  * arguments, in a process group of its own, stopped at a deadline. What its
- * log shows is log.c's; then the C fairy core.
+ * log shows is log.c's; then the shared C core.
  */
 
 const t_words	*g_words;
