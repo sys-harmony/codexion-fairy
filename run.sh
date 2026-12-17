@@ -1167,7 +1167,7 @@ for p in $PARTS; do
     if [[ -x $bin ]]; then
         case $name in
             codexion) runs=("4 2000 50 50 50 2 10 edf" "1 300 50 50 50 2 0 fifo" "4 260 200 50 50 3 0 edf") ;;
-            *) runs=("4 2000 50 50 2" "1 300 50 50" "4 260 200 50 3") ;;
+            *) runs=("4 2000 60 60 2" "1 300 60 60" "4 260 200 60 3") ;;
         esac
         vgopts=""
         [[ $name == philo_bonus ]] && vgopts=--child-silent-after-fork=yes
