@@ -765,7 +765,8 @@ makefile_issues() {
     # bar may well use them
     grep -vE '^\s*#' Makefile | grep -qE '\$\((wildcard|shell)\b.*\.c\b|^[^#[:space:]][^#]*=[^#]*\*\.c' \
         && issues+=("sources listed with a wildcard: name each file")
-    COMPILES=$(grep -E '(^|\s)-c(\s|$)' <<< "$CMDS")
+    # a compile: -c, or cc (gcc, clang) given the .c files, all in one go
+    COMPILES=$(grep -E '(^|\s)-c(\s|$)|(^|[;&|/[:space:]])(cc|gcc|clang)\s.*\.c(\s|$)' <<< "$CMDS")
     if [[ -z $COMPILES ]]; then
         issues+=("make -n shows no compilation")
     else
