@@ -765,7 +765,8 @@ makefile_issues() {
     # bar may well use them
     grep -vE '^\s*#' Makefile | grep -qE '\$\((wildcard|shell)\b.*\.c\b|^[^#[:space:]][^#]*=[^#]*\*\.c' \
         && issues+=("sources listed with a wildcard: name each file")
-    COMPILES=$(grep -E '(^|\s)-c(\s|$)' <<< "$CMDS")
+    # a compile: -c, or cc (gcc, clang) given the .c files, all in one go
+    COMPILES=$(grep -E '(^|\s)-c(\s|$)|(^|[;&|/[:space:]])(cc|gcc|clang)\s.*\.c(\s|$)' <<< "$CMDS")
     if [[ -z $COMPILES ]]; then
         issues+=("make -n shows no compilation")
     else
@@ -1167,7 +1168,7 @@ for p in $PARTS; do
     if [[ -x $bin ]]; then
         case $name in
             codexion) runs=("4 2000 50 50 50 2 10 edf" "1 300 50 50 50 2 0 fifo" "4 260 200 50 50 3 0 edf") ;;
-            *) runs=("4 2000 50 50 2" "1 300 50 50" "4 260 200 50 3") ;;
+            *) runs=("4 2000 60 60 2" "1 300 60 60" "4 260 200 60 3") ;;
         esac
         vgopts=""
         [[ $name == philo_bonus ]] && vgopts=--child-silent-after-fork=yes

@@ -106,7 +106,7 @@ And one that reads its stop flag without the mutex:
 
 Only what did not pass is listed, each time with its reason. A log that breaks a rule shows the line that broke it, marked `◀`, under the two lines before it.
 
-- A log that is not worded as the subject's fails once, with its lines next to the subject's. The other tests then read it by its keywords, and still find the bugs underneath.
+- A log that is not worded or spaced as the subject's (tabs included) fails once, with its lines next to the subject's. The other tests then read it by its keywords, and still find the bugs underneath.
 - A thread report comes down to where it starts in your code: both sides of a data race, both locks of an inversion. AddressSanitizer's and Valgrind's are summed up the same way, once per issue.
 - The full reports are kept in `codexion-fairy/threads.log`, `sanitizer.log` and `valgrind.log`, never printed: `-v` adds the tests that passed, not thousands of lines.
 
@@ -148,7 +148,7 @@ Warnings, for Codexion and Philosophers:
 | ⏱️ Timing | how late this machine wakes a thread that sleeps 1 ms, among 16 threads and among 200: the tolerance the timing checks add; whether something else keeps the CPU busy |
 | 🧪 Tests | invalid arguments, the log's format, then the scenarios below, their log read back |
 | 💥 Faults | each `malloc`, `pthread_create` and `fork` of a short run failing in turn: no crash, no hang, no process left behind |
-| 🧵 Thread checks | ThreadSanitizer, Helgrind, DRD, AddressSanitizer and Valgrind's leak check, on short runs |
+| 🧵 Thread checks | ThreadSanitizer, Helgrind, DRD, AddressSanitizer and Valgrind's leak check, on short runs (Philosophers' at 60 ms or more, as its evaluation sheet asks) |
 
 **Invalid arguments:** too few, too many, negative, letters, a decimal, past `INT_MAX`, 2⁶⁴ + 10 (10 once wrapped), empty, zero coders, a scheduler other than `fifo` or `edf` (`EDF` included). The program must refuse them without running the simulation, crashing or hanging.
 

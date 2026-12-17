@@ -129,7 +129,7 @@ static const t_test	g_philo_drift[] = {
 /* Every state shows before a burnout; what is said at the end, after a count */
 static void	log_format(void) {
 	static const char *const	codexion[] = {"4 310 200 100 100 5 0 edf", "4 800 100 50 50 1 0 edf", NULL};
-	static const char *const	philo[] = {"4 310 200 100", "4 800 100 50 1", NULL};
+	static const char *const	philo[] = {"4 310 200 100", "4 800 100 60 1", NULL};
 
 	check_format(g_philo ? philo : codexion);
 }

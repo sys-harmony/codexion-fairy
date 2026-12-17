@@ -107,7 +107,7 @@ int	main(void) {
 	char				names[3][12][64];
 
 	fairy_setup();
-	g_args = g_philo ? "4 800 100 50 1" : "4 800 100 50 50 1 0 edf";
+	g_args = g_philo ? "4 800 100 60 1" : "4 800 100 50 50 1 0 edf";
 	count(counts);
 	for (int k = 0; k < 3; k++) {
 		long	n = counts[k];

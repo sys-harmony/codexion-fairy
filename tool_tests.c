@@ -380,9 +380,10 @@ static void	codexion_1(void) { g_args = "4 2000 50 50 50 2 10 edf"; under_tool()
 static void	codexion_2(void) { g_args = "4 2000 50 50 50 2 10 fifo"; under_tool(); }
 static void	codexion_3(void) { g_args = "1 300 50 50 50 2 0 fifo"; under_tool(); }
 static void	codexion_4(void) { g_args = "4 260 200 50 50 3 0 edf"; under_tool(); }
-static void	philo_1(void) { g_args = "4 2000 50 50 2"; under_tool(); }
-static void	philo_2(void) { g_args = "1 300 50 50"; under_tool(); }
-static void	philo_3(void) { g_args = "4 260 200 50 3"; under_tool(); }
+/* Philosophers: nothing under 60 ms, which its evaluation sheet forbids */
+static void	philo_1(void) { g_args = "4 2000 60 60 2"; under_tool(); }
+static void	philo_2(void) { g_args = "1 300 60 60"; under_tool(); }
+static void	philo_3(void) { g_args = "4 260 200 60 3"; under_tool(); }
 
 static const t_test	g_codexion[] = {
 	{"4 2000 50 50 50 2 10 edf · to its count", codexion_1},
@@ -392,9 +393,9 @@ static const t_test	g_codexion[] = {
 };
 
 static const t_test	g_philosophers[] = {
-	{"4 2000 50 50 2 · to its count", philo_1},
-	{"1 300 50 50 · a death, alone", philo_2},
-	{"4 260 200 50 3 · a death among others", philo_3},
+	{"4 2000 60 60 2 · to its count", philo_1},
+	{"1 300 60 60 · a death, alone", philo_2},
+	{"4 260 200 60 3 · a death among others", philo_3},
 };
 
 int	main(void) {
