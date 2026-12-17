@@ -1051,7 +1051,7 @@ cpu_busy() {
         printf "%d", (t > 0 ? 100 * (t - idle) / t : 0) }'
 }
 timing() {
-    step ⏱️ Timing
+    step ⏳ Timing
     BUSY=$(cpu_busy)
     cc -O2 -pthread "$TESTER/calib.c" -o "$TMP/calib" 2> /dev/null && read -r P99 PMAX < <("$TMP/calib") \
         && read -r H99 HMAX < <("$TMP/calib" 200)
