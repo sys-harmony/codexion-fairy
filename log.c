@@ -598,7 +598,7 @@ void	check_format(const char *const *args) {
 			if (n == -1)
 				continue ;
 			if (!(state = loose_state(line, &ts, &id))) {
-				if (!foreign++)
+				if (!foreign++ || !*other)	// an empty line only if all are
 					visible(line, other, sizeof(other));
 				continue ;
 			}
@@ -623,8 +623,10 @@ void	check_format(const char *const *args) {
 	*g_loose = *words || foreign ? 2 : *code != '\0';
 	if (*words)
 		fprintf(stderr, "↳ not the subject's words:\n%s", words);
-	if (foreign)
+	if (foreign && *other)
 		fprintf(stderr, "↳ a line the subject does not have: \"%s\"\n", other);
+	else if (foreign)
+		fprintf(stderr, "↳ empty lines: the subject has none\n");
 	if (*code)
 		warning("colour codes in the log (%s...): a terminal hides them, a file or a script does not", code);
 	if (*g_loose == 2) {
