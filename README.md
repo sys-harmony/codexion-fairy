@@ -61,7 +61,7 @@ A Codexion whose dongles ignore their cooldown:
 🔍 External functions ................... Done
 🌍 Global variables ..................... Done
 🧮 Priority queue ....................... Done
-⏱️ Timing ............................ ±2.0 ms
+⏳ Timing ............................ ±2.0 ms
 🔨 Test build ........................... Done
 🧪 Tests .............................. Failed
 
@@ -145,7 +145,7 @@ Warnings, for Codexion and Philosophers:
 | 🔍 External functions | each source compiled again without builtins (so that `printf` stays `printf`), against the subject's list: Codexion's, Philosophers', or its bonus's |
 | 🌍 Global variables | none (failure); a `static` outside any function warns |
 | 🧮 Priority queue | Codexion: a heap of your own, by its name (warning) |
-| ⏱️ Timing | how late this machine wakes a thread that sleeps 1 ms, among 16 threads and among 200: the tolerance the timing checks add; whether something else keeps the CPU busy |
+| ⏳ Timing | how late this machine wakes a thread that sleeps 1 ms, among 16 threads and among 200: the tolerance the timing checks add; whether something else keeps the CPU busy |
 | 🧪 Tests | invalid arguments, the log's format, then the scenarios below, their log read back |
 | 💥 Faults | each `malloc`, `pthread_create` and `fork` of a short run failing in turn: no crash, no hang, no process left behind |
 | 🧵 Thread checks | ThreadSanitizer, Helgrind, DRD, AddressSanitizer and Valgrind's leak check, on short runs (Philosophers' at 60 ms or more, as its evaluation sheet asks) |
@@ -175,7 +175,7 @@ Warnings, for Codexion and Philosophers:
 
 ## 🔍 How it works
 
-- **The log is checked, not the clock.** Who holds what, in which order, for at least how long does not depend on the machine. Only the upper bounds of time do: they get the subject's 10 ms plus a tolerance measured before the tests (`⏱️ Timing`), three times the 99th percentile of how late a 1 ms sleep wakes up, 2 ms at least.
+- **The log is checked, not the clock.** Who holds what, in which order, for at least how long does not depend on the machine. Only the upper bounds of time do: they get the subject's 10 ms plus a tolerance measured before the tests (`⏳ Timing`), three times the 99th percentile of how late a 1 ms sleep wakes up, 2 ms at least.
 - **Timing and tools never mix.** The scenarios run one at a time, nothing else beside them. ThreadSanitizer, Helgrind, DRD, AddressSanitizer and Valgrind come after, in parallel, each on its own run: there, only a report, a crash or a program that never stops fails.
 - **A release comes before its log line.** A program releases its dongles, then says "is debugging": in between, a neighbour may take them and say so first. A coder whose compile time (and the cooldown after it) is up counts as having released.
 - **The log is read whole.** Through a pipe, `printf` keeps its lines until the program exits, and a killed process loses them. The bonus, and the runs the tester stops itself, go through `stdbuf -oL`: each line is written at once, as on a terminal.
