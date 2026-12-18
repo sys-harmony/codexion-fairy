@@ -30,6 +30,7 @@ Clone it inside your project, then run it:
 git clone https://github.com/sys-harmony/codexion-fairy.git
 ./codexion-fairy/run.sh          # failing tests only
 ./codexion-fairy/run.sh -v       # every test
+./codexion-fairy/run.sh -x       # up to the first failure only
 ./codexion-fairy/run.sh --log    # failing tests here, every test in codexion-fairy/trace.log
 ```
 
@@ -38,6 +39,8 @@ It finds the subject on its own: a Makefile at the root is Codexion, `philo/` an
 The exit status is `0` when everything passed (warnings included), `1` otherwise, and `2` when the tester cannot run (a missing tool, an unknown option), so it fits in a script or a CI. Colors show on a terminal only, and never with `NO_COLOR` set: redirected to a file, the output is plain text.
 
 `--log` writes a trace to `codexion-fairy/trace.log`, or elsewhere with `--log=FILE`: what `-v` shows, without colors, under the date, the commits of the tester and of your project, the system, its timing, and the versions of `cc`, `valgrind` and `norminette`. One file to keep from a CI run or to show in an evaluation.
+
+`-x` (or `--fail-fast`) stops at the first failure: the test that failed is shown, then the verdict; the steps after it do not run. A run takes seconds instead of minutes while you fix one thing at a time, but only a run without it gives the whole picture.
 
 While you fix one thing, `FAIRY_ONLY` runs only some of the tests, after the static checks: `FAIRY_ONLY="threads" ./codexion-fairy/run.sh` takes a few seconds. The names are `arguments`, `burnout`, `liveness`, `arbitration`, `ladder`, `drift`, `cpu`, `faults` and `threads`, or `static` for none of them.
 
@@ -105,6 +108,8 @@ And one that reads its stop flag without the mutex:
 ```
 
 Only what did not pass is listed, each time with its reason. A log that breaks a rule shows the line that broke it, marked `◀`, under the two lines before it.
+
+A failure whose reason repeats an earlier one is not shown again: the first one says in how many more tests it happened and names up to three of them. `-v` and the trace still show every test.
 
 - A log that is not worded or spaced as the subject's (tabs included) fails once, with its lines next to the subject's. The other tests then read it by its keywords, and still find the bugs underneath.
 - A thread report comes down to where it starts in your code: both sides of a data race, both locks of an inversion. AddressSanitizer's and Valgrind's are summed up the same way, once per issue.

@@ -680,6 +680,8 @@ void	run_group(const char *title, const t_test *tests, size_t n) {
 		g_tag = res ? "" : VERBOSE_ONLY;
 		printf("%s%s" RESET " %s\n", g_tag, tags[res], tests[i].name);
 		print_log(title, tests[i].name, log);
+		if (res == 1 && getenv("FAIRY_FAIL_FAST"))
+			exit(fairy_summary());	/* -x: the first failure ends the run */
 	}
 	g_tag = "";
 }

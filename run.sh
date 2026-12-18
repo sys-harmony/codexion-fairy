@@ -1,7 +1,7 @@
 #!/bin/bash
 # codexion-fairy: a tester for 42's Codexion (subject v1.5), and for
 # Philosophers (v13.0) and its bonus, the project Codexion replaces.
-# Clone it inside your project, then: ./run.sh [-v|--verbose] [--log[=FILE]]
+# Clone it inside your project, then: ./run.sh [-v|--verbose] [-x|--fail-fast] [--log[=FILE]]
 
 # ═════════════════════════════════ fairy core ═════════════════════════════════
 # Identical in the four fairy testers (libft, printf, gnl, codexion): display,
@@ -27,12 +27,13 @@ WIDTH=46                       # banner width; every status word ends there
 JOBS=$(nproc 2> /dev/null || echo 4)
 TESTER_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 TESTER=$(basename "$TESTER_DIR")
-VERBOSE=0 TRACE="" ARGS="$*"
+VERBOSE=0 TRACE="" FAIL_FAST="" ARGS="$*"
 
-usage() { echo "usage: $0 [-v|--verbose] [--log[=FILE]]"; }
+usage() { echo "usage: $0 [-v|--verbose] [-x|--fail-fast] [--log[=FILE]]"; }
 for arg in "$@"; do
     case $arg in
         -v|--verbose) VERBOSE=1 ;;
+        -x|--fail-fast) FAIL_FAST=1 ;;
         --log)        TRACE=$TESTER_DIR/trace.log ;;
         --log=?*)     TRACE=${arg#--log=}; [[ $TRACE == /* ]] || TRACE=$PWD/$TRACE ;;
         -h|--help)    usage; exit 0 ;;
@@ -50,6 +51,7 @@ TMP=$(mktemp -d "/tmp/$TESTER.XXXXXX") || exit 1
 export FAIRY_STATS=$TMP/stats   # each test binary appends "passed failed warned", a Valgrind run "... vg"
 export FAIRY_TESTER_DIR=$TESTER_DIR  # the test binaries tell the project's code from the tester's
 export FAIRY_TMP=$TMP               # and from the copies of the project made there
+[[ -z $FAIL_FAST ]] || export FAIRY_FAIL_FAST=1   # -x: a test binary stops at its first failure
 VG_LOG=$TESTER_DIR/valgrind.log # the full reports of the Valgrind runs that found something
 export FAIRY_SANITIZER_LOG=$TESTER/sanitizer.log    # the full sanitizer reports (relative: shown as is)
 rm -f "$VG_LOG" "$FAIRY_SANITIZER_LOG"
@@ -84,6 +86,7 @@ box() {
 # printed details (SEP); ok, fail, warn or note closes it with a dot leader and
 # a status word ending in column WIDTH. Details go below.
 step() {
+    [[ -n $FAIL_FAST && $FAILED -eq 1 ]] && exit 1     # -x: no step after a failed one
     (( SEP & 1 )) && TO=term out '\n'
     (( SEP & 2 )) && TO=trace out '\n'
     SEP=0 STEP=$2 STEP_COL=$((${#2} + 4))
@@ -159,7 +162,8 @@ clean_project() { :; }
 kill_tree() { local c; for c in $(pgrep -P "$1" 2> /dev/null); do kill_tree "$c"; done; kill "$1" 2> /dev/null; }
 
 finish() {
-    local rc=$? pid total=0 ko=0 runs=0 bad=0 warned=0 secs counts
+    local rc=$? pid total=0 ko=0 runs=0 bad=0 warned=0 secs counts stopped=$FAIL_FAST
+    FAIL_FAST=""                # its own step, Cleanup, must run
     for pid in $(pgrep -P $$ 2> /dev/null); do kill_tree "$pid"; done
     if [[ -n ${ABORT:-} ]]; then
         clean_project; rm -rf "$TMP"
@@ -184,6 +188,7 @@ finish() {
         [[ $bad -gt 0 ]] && counts+="${counts:+ and }$bad/$runs Valgrind run$( ((runs > 1)) && echo s)"
         box "$RED" "OH NO... YOU FAILED!"
         out '\n%s✘ %s%s · %s%s\n' "$RED" "$FAILED_STEPS" "${counts:+ · $counts failed}" "$secs" "$RESET"
+        [[ -n $stopped ]] && out '%s-x: stopped at the first failure, what came after it did not run%s\n' "$DIM" "$RESET"
     fi
     # Under the green or red line, a step that warned or a test run that reported
     # a warning (a failed run lists them too: the tests count them apart)
@@ -242,14 +247,16 @@ in_git() { git rev-parse --is-inside-work-tree > /dev/null 2>&1; }
 
 # local_test <file>: a .c with an active main() (comments do not count: a test
 # main left in a comment is common) that the project does not build, hence a
-# local test. The Makefile next to the file names what is built; $KEEP names the
-# files of a project without Makefile. A main() left active in a library source
-# is a defect, not a test: the file stays graded.
+# local test. A Makefile in the file's folder or above names what is built;
+# $KEEP names the files of a project without Makefile. A main() left active in
+# a library source is a defect, not a test: the file stays graded.
 local_test() {
     local base=${1##*/} dir=${1%/*}
     [[ $dir == "$1" ]] && dir=.
     [[ " ${KEEP:-} " == *" $1 "* ]] && return 1
-    grep -qswF -e "$base" -e "${base%.c}" Makefile "$dir/Makefile" && return 1
+    while grep -qswF -e "$base" -e "${base%.c}" "$dir/Makefile" && return 1; [[ $dir != . ]]; do
+        [[ $dir == */* ]] && dir=${dir%/*} || dir=.
+    done
     { perl -0777 -pe 's{/\*.*?\*/}{ }gs; s{//[^\n]*}{}g' "$1" 2> /dev/null || cat "$1"; } \
         | grep -qE '^[[:space:]]*int[[:space:]]+main[[:space:]]*\('
 }
@@ -724,6 +731,11 @@ queue() { local list=$1; shift; eval "Q_$list+=(\"\$1\")"; job "$@"; }
 run_queue() {
     local -n runs=Q_$1
     local name worst=0 code
+    [[ -n $FAIL_FAST ]] && for name in "${runs[@]}"; do       # -x: the first run
+        await "$name"                                          # that fails ends it
+        [[ $(rc "$name") -eq 1 ]] || continue
+        fail; for code in "${runs[@]}"; do show "$TMP/$code.log"; [[ $code == "$name" ]] && exit 1; done
+    done
     await "${runs[@]}"
     for name in "${runs[@]}"; do
         code=$(rc "$name")
@@ -745,7 +757,52 @@ show() {
     s=$(view 1 < "$1")
     if [[ -n $s ]]; then TO=trace out '%s\n' "$s"; SEP=$((SEP | 2)); fi
 }
-view() { if [[ $1 -eq 1 ]]; then sed '/^\x02/d; s/^\x01//'; else sed '/^\x01/d; s/^\x02//'; fi; }
+view() { if [[ $1 -eq 1 ]]; then sed '/^\x02/d; s/^\x01//'; else sed '/^\x01/d; s/^\x02//' | fold_same; fi; }
+
+# fold_same: the terminal's view without the tests whose first reason (their
+# ↳ or ⚠ line) repeats an earlier test's: that one says how many more there
+# are, and names three. A section left empty goes too; -v and the trace keep
+# every test.
+fold_same() {
+    awk -v dim="$DIM" -v reset="$RESET" '
+    function plain(s) { gsub(/\033\[[0-9;]*m/, "", s); return s }
+    function same(k,   n, j, names, s) {
+        n = split(substr(list[k], 2), names, SUBSEP)
+        s = sprintf("     %s… the same in %d more test%s%s%s\n", dim, more[k], more[k] > 1 ? "s" : "",
+            more[k] > n ? " (-v shows each), such as:" : ":", reset)
+        for (j = 1; j <= n; j++) s = s sprintf("       %s%s%s\n", dim, names[j], reset)
+        return s
+    }
+    function flush() { if (filled) printf "%s%s", head, body; head = body = ""; filled = 0 }
+    {
+        line[NR] = $0; p = plain($0)
+        if (p ~ /^── /) { sec = p; sub(/^── /, "", sec); if (index(sec, " ──")) sec = substr(sec, 1, index(sec, " ──") - 1) }
+        if (p ~ /^\[(OK|KO)\] /) { b = NR; name[b] = substr(p, 6); tag[b] = substr(p, 2, 2); in_sec[b] = sec }
+        else if (b && p ~ /^     /) { if (!(b in why) && p ~ /^     (↳|⚠) /) why[b] = tag[b] SUBSEP p }
+        else b = 0
+        blk[NR] = b
+    }
+    END {
+        for (i = 1; i <= NR; i++) {
+            if (!(i in why)) continue
+            k = why[i]
+            if (!(k in first)) { first[k] = i; continue }
+            hide[i] = 1; more[k]++
+            n = name[i] (in_sec[i] != in_sec[first[k]] ? " (in " in_sec[i] ")" : "")
+            if (shown[k] < 3 && !index(list[k] SUBSEP, SUBSEP n SUBSEP)) { list[k] = list[k] SUBSEP n; shown[k]++ }
+        }
+        for (i = 1; i <= NR; i++) {
+            p = plain(line[i])
+            if (p == "" && i < NR && plain(line[i + 1]) ~ /^── /) { flush(); head = line[i] "\n"; inhead = 1; continue }
+            if (p ~ /^── /) { if (!inhead) flush(); head = head line[i] "\n"; inhead = 0; continue }
+            inhead = 0; b = blk[i]
+            if (b in hide) continue
+            body = body line[i] "\n"; if (p != "") filled = 1
+            if ((b in why) && first[why[b]] == b && more[why[b]] && (i == NR || blk[i + 1] != b)) body = body same(why[b])
+        }
+        flush()
+    }'
+}
 
 # ═══════════════════════════════ end of core ══════════════════════════════════
 
@@ -1124,6 +1181,7 @@ for p in $PARTS; do
     if wanted arguments; then
         queue "t_$name" "args_$name" with_env FAIRY_SUBJECT=$name FAIRY_PROG="$prog" tests "arguments" "$TMP/args_tests"
         await "args_$name"
+        [[ -n $FAIL_FAST && $(rc "args_$name") -eq 1 ]] && { run_queue "t_$name"; continue; }  # -x
     fi
     if wanted $TIMED; then
         queue "t_$name" "sim_$name" with_env FAIRY_SUBJECT=$name FAIRY_PROG="$prog" tests "simulation" "$TMP/sim_tests"
