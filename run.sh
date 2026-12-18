@@ -1,7 +1,7 @@
 #!/bin/bash
 # codexion-fairy: a tester for 42's Codexion (subject v1.5), and for
 # Philosophers (v13.0) and its bonus, the project Codexion replaces.
-# Clone it inside your project, then: ./run.sh [-v|--verbose] [--log[=FILE]]
+# Clone it inside your project, then: ./run.sh [-v|--verbose] [-x|--fail-fast] [--log[=FILE]]
 
 # ═════════════════════════════════ fairy core ═════════════════════════════════
 # Identical in the four fairy testers (libft, printf, gnl, codexion): display,
@@ -27,12 +27,13 @@ WIDTH=46                       # banner width; every status word ends there
 JOBS=$(nproc 2> /dev/null || echo 4)
 TESTER_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 TESTER=$(basename "$TESTER_DIR")
-VERBOSE=0 TRACE="" ARGS="$*"
+VERBOSE=0 TRACE="" FAIL_FAST="" ARGS="$*"
 
-usage() { echo "usage: $0 [-v|--verbose] [--log[=FILE]]"; }
+usage() { echo "usage: $0 [-v|--verbose] [-x|--fail-fast] [--log[=FILE]]"; }
 for arg in "$@"; do
     case $arg in
         -v|--verbose) VERBOSE=1 ;;
+        -x|--fail-fast) FAIL_FAST=1 ;;
         --log)        TRACE=$TESTER_DIR/trace.log ;;
         --log=?*)     TRACE=${arg#--log=}; [[ $TRACE == /* ]] || TRACE=$PWD/$TRACE ;;
         -h|--help)    usage; exit 0 ;;
@@ -50,6 +51,7 @@ TMP=$(mktemp -d "/tmp/$TESTER.XXXXXX") || exit 1
 export FAIRY_STATS=$TMP/stats   # each test binary appends "passed failed warned", a Valgrind run "... vg"
 export FAIRY_TESTER_DIR=$TESTER_DIR  # the test binaries tell the project's code from the tester's
 export FAIRY_TMP=$TMP               # and from the copies of the project made there
+[[ -z $FAIL_FAST ]] || export FAIRY_FAIL_FAST=1   # -x: a test binary stops at its first failure
 VG_LOG=$TESTER_DIR/valgrind.log # the full reports of the Valgrind runs that found something
 export FAIRY_SANITIZER_LOG=$TESTER/sanitizer.log    # the full sanitizer reports (relative: shown as is)
 rm -f "$VG_LOG" "$FAIRY_SANITIZER_LOG"
@@ -84,6 +86,7 @@ box() {
 # printed details (SEP); ok, fail, warn or note closes it with a dot leader and
 # a status word ending in column WIDTH. Details go below.
 step() {
+    [[ -n $FAIL_FAST && $FAILED -eq 1 ]] && exit 1     # -x: no step after a failed one
     (( SEP & 1 )) && TO=term out '\n'
     (( SEP & 2 )) && TO=trace out '\n'
     SEP=0 STEP=$2 STEP_COL=$((${#2} + 4))
@@ -159,7 +162,8 @@ clean_project() { :; }
 kill_tree() { local c; for c in $(pgrep -P "$1" 2> /dev/null); do kill_tree "$c"; done; kill "$1" 2> /dev/null; }
 
 finish() {
-    local rc=$? pid total=0 ko=0 runs=0 bad=0 warned=0 secs counts
+    local rc=$? pid total=0 ko=0 runs=0 bad=0 warned=0 secs counts stopped=$FAIL_FAST
+    FAIL_FAST=""                # its own step, Cleanup, must run
     for pid in $(pgrep -P $$ 2> /dev/null); do kill_tree "$pid"; done
     if [[ -n ${ABORT:-} ]]; then
         clean_project; rm -rf "$TMP"
@@ -184,6 +188,7 @@ finish() {
         [[ $bad -gt 0 ]] && counts+="${counts:+ and }$bad/$runs Valgrind run$( ((runs > 1)) && echo s)"
         box "$RED" "OH NO... YOU FAILED!"
         out '\n%s✘ %s%s · %s%s\n' "$RED" "$FAILED_STEPS" "${counts:+ · $counts failed}" "$secs" "$RESET"
+        [[ -n $stopped ]] && out '%s-x: stopped at the first failure, what came after it did not run%s\n' "$DIM" "$RESET"
     fi
     # Under the green or red line, a step that warned or a test run that reported
     # a warning (a failed run lists them too: the tests count them apart)
@@ -724,6 +729,11 @@ queue() { local list=$1; shift; eval "Q_$list+=(\"\$1\")"; job "$@"; }
 run_queue() {
     local -n runs=Q_$1
     local name worst=0 code
+    [[ -n $FAIL_FAST ]] && for name in "${runs[@]}"; do       # -x: the first run
+        await "$name"                                          # that fails ends it
+        [[ $(rc "$name") -eq 1 ]] || continue
+        fail; for code in "${runs[@]}"; do show "$TMP/$code.log"; [[ $code == "$name" ]] && exit 1; done
+    done
     await "${runs[@]}"
     for name in "${runs[@]}"; do
         code=$(rc "$name")
@@ -1169,6 +1179,7 @@ for p in $PARTS; do
     if wanted arguments; then
         queue "t_$name" "args_$name" with_env FAIRY_SUBJECT=$name FAIRY_PROG="$prog" tests "arguments" "$TMP/args_tests"
         await "args_$name"
+        [[ -n $FAIL_FAST && $(rc "args_$name") -eq 1 ]] && { run_queue "t_$name"; continue; }  # -x
     fi
     if wanted $TIMED; then
         queue "t_$name" "sim_$name" with_env FAIRY_SUBJECT=$name FAIRY_PROG="$prog" tests "simulation" "$TMP/sim_tests"

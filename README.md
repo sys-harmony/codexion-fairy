@@ -30,6 +30,7 @@ Clone it inside your project, then run it:
 git clone https://github.com/sys-harmony/codexion-fairy.git
 ./codexion-fairy/run.sh          # failing tests only
 ./codexion-fairy/run.sh -v       # every test
+./codexion-fairy/run.sh -x       # up to the first failure only
 ./codexion-fairy/run.sh --log    # failing tests here, every test in codexion-fairy/trace.log
 ```
 
@@ -38,6 +39,8 @@ It finds the subject on its own: a Makefile at the root is Codexion, `philo/` an
 The exit status is `0` when everything passed (warnings included), `1` otherwise, and `2` when the tester cannot run (a missing tool, an unknown option), so it fits in a script or a CI. Colors show on a terminal only, and never with `NO_COLOR` set: redirected to a file, the output is plain text.
 
 `--log` writes a trace to `codexion-fairy/trace.log`, or elsewhere with `--log=FILE`: what `-v` shows, without colors, under the date, the commits of the tester and of your project, the system, its timing, and the versions of `cc`, `valgrind` and `norminette`. One file to keep from a CI run or to show in an evaluation.
+
+`-x` (or `--fail-fast`) stops at the first failure: the test that failed is shown, then the verdict; the steps after it do not run. A run takes seconds instead of minutes while you fix one thing at a time, but only a run without it gives the whole picture.
 
 While you fix one thing, `FAIRY_ONLY` runs only some of the tests, after the static checks: `FAIRY_ONLY="threads" ./codexion-fairy/run.sh` takes a few seconds. The names are `arguments`, `burnout`, `liveness`, `arbitration`, `ladder`, `drift`, `cpu`, `faults` and `threads`, or `static` for none of them.
 
