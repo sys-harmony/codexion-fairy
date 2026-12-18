@@ -247,14 +247,16 @@ in_git() { git rev-parse --is-inside-work-tree > /dev/null 2>&1; }
 
 # local_test <file>: a .c with an active main() (comments do not count: a test
 # main left in a comment is common) that the project does not build, hence a
-# local test. The Makefile next to the file names what is built; $KEEP names the
-# files of a project without Makefile. A main() left active in a library source
-# is a defect, not a test: the file stays graded.
+# local test. A Makefile in the file's folder or above names what is built;
+# $KEEP names the files of a project without Makefile. A main() left active in
+# a library source is a defect, not a test: the file stays graded.
 local_test() {
     local base=${1##*/} dir=${1%/*}
     [[ $dir == "$1" ]] && dir=.
     [[ " ${KEEP:-} " == *" $1 "* ]] && return 1
-    grep -qswF -e "$base" -e "${base%.c}" Makefile "$dir/Makefile" && return 1
+    while grep -qswF -e "$base" -e "${base%.c}" "$dir/Makefile" && return 1; [[ $dir != . ]]; do
+        [[ $dir == */* ]] && dir=${dir%/*} || dir=.
+    done
     { perl -0777 -pe 's{/\*.*?\*/}{ }gs; s{//[^\n]*}{}g' "$1" 2> /dev/null || cat "$1"; } \
         | grep -qE '^[[:space:]]*int[[:space:]]+main[[:space:]]*\('
 }
