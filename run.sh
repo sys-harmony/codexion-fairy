@@ -695,7 +695,7 @@ vg_report() {
         max = verbose ? ng : 5
         for (i = 1; i <= ng && i <= max; i++) {
             k = order[i]
-            printf "%s[KO]%s %s", st[k] == "KO" ? red : yellow, reset, what[k]
+            printf "%s[%s]%s %s", st[k] == "KO" ? red : yellow, st[k], reset, what[k]
             if (leak[k]) {
                 printf ": %s in %s", plural(bytes[k], "byte"), plural(blocks[k], "block")
                 if (st[k] == "WARN" && what[k] !~ /definitely|indirectly/) printf " (held at exit: not a leak for Valgrind, worth freeing)"
@@ -777,7 +777,7 @@ fold_same() {
     {
         line[NR] = $0; p = plain($0)
         if (p ~ /^── /) { sec = p; sub(/^── /, "", sec); if (index(sec, " ──")) sec = substr(sec, 1, index(sec, " ──") - 1) }
-        if (p ~ /^\[(OK|KO)\] /) { b = NR; name[b] = substr(p, 6); tag[b] = substr(p, 2, 2); in_sec[b] = sec }
+        if (p ~ /^\[(OK|KO|WARN)\] /) { b = NR; name[b] = p; sub(/^[^ ]* /, "", name[b]); tag[b] = substr(p, 2, 2); in_sec[b] = sec }
         else if (b && p ~ /^     /) { if (!(b in why) && p ~ /^     (↳|⚠) /) why[b] = tag[b] SUBSEP p }
         else b = 0
         blk[NR] = b

@@ -662,7 +662,7 @@ static void	print_log(const char *title, const char *name, const char *log) {
 /* Runs a group of tests and prints them all: a test that passed is for -v
  * only. The title goes once in each view, above the first test it shows. */
 void	run_group(const char *title, const t_test *tests, size_t n) {
-	static const char	*tags[] = {GREEN "[OK]", RED "[KO]", YELLOW "[OK]", YELLOW "[KO]"};
+	static const char	*tags[] = {GREEN "[OK]", RED "[KO]", YELLOW "[WARN]"};
 	static char			log[16384];
 	int					titled = 0;	/* 1 in the -v view, 2 in both */
 	int					res;
@@ -670,8 +670,8 @@ void	run_group(const char *title, const t_test *tests, size_t n) {
 	for (size_t i = 0; i < n; i++) {
 		res = fork_test(&tests[i], log, sizeof(log));
 		if (res == 1 && g_lenient)
-			res = 3;
-		g_count[res == 3 ? 2 : res]++;
+			res = 2;
+		g_count[res]++;
 		if (!titled || (titled == 1 && res)) {
 			g_tag = !res ? VERBOSE_ONLY : titled ? DEFAULT_ONLY : "";
 			section(title);
