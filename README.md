@@ -132,7 +132,7 @@ Warnings, for Codexion and Philosophers:
 - semaphores the bonus leaves in `/dev/shm` (removed after each run, so that the next one starts clean)
 - memory still held at exit (Valgrind's *still reachable*)
 - no `heap`, `sift` or `priority` anywhere in the sources: your evaluator will look for the priority queue
-- a README that does not look like the subject's description; a `static` variable outside any function
+- a README that is not in English, or does not look like the subject's description; a `static` variable outside any function
 - `norminette` or `valgrind` missing, `valgrind` or a sanitizer not working: that check did not run, and the tester says how to install or fix it
 
 ## 🧪 What is checked
@@ -141,7 +141,7 @@ Warnings, for Codexion and Philosophers:
 |---|---|
 | 🔖 Subject | Codexion with a Makefile at the root; Philosophers with `philo/`, and its bonus with `philo_bonus/` |
 | 📂 Files | a Makefile and sources for each program; project files not committed, or deleted but still committed (warning) |
-| 📖 README | at the root (failure), with the italic first line, *Description*, *Instructions*, *Resources* and how AI was used (warnings), in any language |
+| 📖 README | at the root (failure), in English as both subjects ask, with the italic first line, *Description*, *Instructions*, *Resources* and how AI was used (warnings) |
 | 📑 README sections | Codexion's *Blocking cases handled* and *Thread synchronization mechanisms* (warnings) |
 | 📝 Norm | `norminette` on the graded files |
 | 🔧 Makefile | `$(NAME)`, `all`, `clean`, `fclean`, `re`; `cc` with `-Wall -Wextra -Werror`, and `-pthread` for Codexion, read in what `make -n` really runs |

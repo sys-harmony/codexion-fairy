@@ -312,11 +312,21 @@ check_norm() {
     fi
 }
 
-# check_readme: README.md as the subjects describe it. A missing one fails;
-# its shape only warns, and only on what a pattern can tell for sure, so a
-# README in any language passes: a first line that is not the English
+# in_english <file>: are one word in 25 or more among the commonest of English?
+# Its prose has one in ten at least, other languages next to none. Code and the
+# subject's first line do not count; under 50 words, it cannot be told: yes.
+in_english() {
+    awk '/^[ \t]*(```|~~~)/ {f = !f; next} f || /This project has been created/ {next}
+        {gsub(/`[^`]*`|<[^>]*>|https?:[^ )]*/, " "); print tolower($0)}' "$1" | tr -cs 'a-z' '\n' \
+        | awk '/^(the|of|and|to|with|that|this|each|when|from|are)$/ {e++} /./ {n++} END {exit !(n < 50 || e * 25 >= n)}'
+}
+
+# check_readme [english]: README.md as the subjects describe it. A missing one
+# fails; its shape only warns, and only on what a pattern can tell for sure, so
+# a README in any language passes: a first line that is not the English
 # sentence may be its translation, of which only the italics and the "42"
-# are checked, and sections not named in English are counted.
+# are checked, and sections not named in English are counted. With "english",
+# as Codexion and Philosophers ask, another language warns.
 check_readme() {
     local issues=() readme=README.md top first text italic=0 n missing=() s
     step 📖 README
@@ -330,6 +340,11 @@ check_readme() {
         if [[ -n $s ]]; then say "$s found, but the subject asks for README.md"; else say "no README.md at the root of the repository"; fi
         return
     fi
+    # told once: the rest is then checked as in any language
+    if [[ ${1:-} == english ]] && ! in_english "$readme"; then
+        issues+=("not written in English: the subject asks for it")
+        set --
+    fi
     # the first line with text, without a quote mark, a line break or HTML
     # wrappers: none of them changes how it shows
     first=$(sed $'1s/^\xEF\xBB\xBF//; s/\r$//' "$readme" | grep -m 1 '[^[:space:]]' \
@@ -341,6 +356,9 @@ check_readme() {
     if grep -qi '^This project' <<< "$text"; then
         grep -qiE "^This project has been created as part of (the )?42[^ ]*( [^ ]+)? curriculum by [^ ]" <<< "$text" \
             || issues+=("first line: should read *This project has been created as part of the 42 curriculum by <login>*")
+    elif [[ ${1:-} == english ]]; then
+        issues+=("first line, in italics: *This project has been created as part of the 42 curriculum by <login>*")
+        italic=1
     elif [[ $text != *42* || $first == '#'* ]] || [[ $italic -eq 0 && ${#text} -lt 25 ]]; then
         issues+=("first line, in italics: *This project has been created as part of the 42 curriculum by <login>*, or its translation")
         italic=1
@@ -350,7 +368,10 @@ check_readme() {
     for s in Description Instructions Res+ources; do
         grep -qiE "^\s*(#+|[*_]{1,2}|<h[1-6][^>]*>).*$s" "$readme" || missing+=("${s/s+/s}")
     done
-    if [[ ${#missing[@]} -gt 0 ]]; then
+    if [[ ${#missing[@]} -gt 0 && ${1:-} == english ]]; then
+        printf -v s '%s, ' "${missing[@]}"
+        issues+=("no ${s%, } section")
+    elif [[ ${#missing[@]} -gt 0 ]]; then
         # headings in #, HTML, bold or underlined, outside code blocks
         n=$(awk '{sub(/\r$/, "")} /^[ \t]*(```|~~~)/ {f = !f; prev = ""; next} f {next}
             /^ ? ? ?#+[ \t]+[^ \t]/ || /^[ \t]*<[hH][1-6][ >]/ || /^[ \t]*(\*\*|__)[^*_].*(\*\*|__)[ \t]*:?[ \t]*$/ {n++}
@@ -1086,7 +1107,7 @@ fi
 if [[ ${#issues[@]} -gt 0 ]]; then verdict "${issues[@]}"; exit 1; fi
 report_untracked Makefile README.md '*.c' '*.h' '*/Makefile' || ok
 
-check_readme
+check_readme english
 [[ $SUBJECT == codexion ]] && readme_sections
 check_norm
 
