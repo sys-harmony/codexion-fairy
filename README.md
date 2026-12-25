@@ -148,7 +148,7 @@ Warnings, for Codexion and Philosophers:
 | 📝 Norm | `norminette` on the graded files |
 | 🔧 Makefile | `$(NAME)`, `all`, `clean`, `fclean`, `re`; `cc` with `-Wall -Wextra -Werror`, and `-pthread` for Codexion, read in what `make -n` really runs |
 | 📦 Build | built from scratch, then no relink |
-| 🧼 Clean rules | `clean` removes the objects, `re` rebuilds, `fclean` leaves nothing, in a copy of the project |
+| 🧼 Clean rules | `clean` removes the objects, `re` rebuilds, `fclean` leaves nothing, in a copy of the project; when a changed header rebuilds nothing, a line says so, without a warning: the subject does not ask for it |
 | 🔍 External functions | each source compiled again without builtins (so that `printf` stays `printf`), against the subject's list: Codexion's, Philosophers', or its bonus's |
 | 🌍 Global variables | none (failure); a `static` outside any function warns |
 | 🧮 Priority queue | Codexion: a heap of your own, by its name (warning) |
