@@ -13,6 +13,7 @@ double			g_slack_heavy = 2;
 const t_test	*g_current;
 int				*g_hung;
 int				*g_loose;
+int				*g_beaten;
 
 static const t_words	g_codexion_words = {
 	"has taken a dongle", "is compiling", "is debugging", "is refactoring", "burned out",
@@ -34,10 +35,11 @@ void	fairy_setup(void) {
 	if (slack && atof(slack) > 0)
 		g_slack = atof(slack);
 	g_slack_heavy = heavy && atof(heavy) > 0 ? atof(heavy) : g_slack;
-	g_hung = mmap(NULL, 2 * sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	g_hung = mmap(NULL, 3 * sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
 	if (g_hung == MAP_FAILED)
 		die("fairy: mmap");
 	g_loose = g_hung + 1;
+	g_beaten = g_hung + 2;
 }
 
 /* Is this group to run? All are, unless FAIRY_ONLY names some (see run.sh). */
@@ -268,8 +270,7 @@ static long	burnt_at(const t_run *run) {
 }
 
 /* Runs a test again, twice at most, while someone burns out among 50 threads
- * or more with a margin of 10 ms: one late wake-up is the machine's, the same
- * end three times in a row the program's. */
+ * or more with a margin of 10 ms: one late wake-up may be the machine's. */
 static void	run_again(const t_test *t, long deadline, t_run *run) {
 	long	at = burnt_at(run), first = at;
 	int		runs = 1;

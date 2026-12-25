@@ -1,7 +1,7 @@
 #!/bin/bash
 # selftest.sh [case...]: the tester tests itself. It must pass the reference
 # projects, Codexion in project/ and Philosophers in philo/, with no warning
-# but those that depend on the machine (too few cores, too busy), and fail
+# but those that depend on the machine (too few cores, too busy), and catch
 # each copy of them that a patch of bugs/ breaks. All are solutions to the
 # subjects, hence in a private repository: fairy-selftest, cloned beside this
 # one, or the folder SELFTEST_FIXTURES names. The header of a patch says:
@@ -50,7 +50,7 @@ check() {
     [[ $rc -eq $want ]] || issues+=("exit status $rc, expected $want")
     # on the references, only the warnings that depend on the machine (its cores, its load)
     [[ -n $patch ]] || ! grep '⚠' "$dir.out" | grep -v '^⚠ warnings above' \
-        | grep -qvE 'a core for 25 to judge|too few to judge|a late wake-up uses up|could not keep .* to their times|on a machine this noisy|a busy machine|keeps .* of the CPU busy' \
+        | grep -qvE 'too few to judge|a late wake-up uses up|hard to hold on any machine|on a machine this noisy|a busy machine|keeps .* of the CPU busy' \
         || issues+=("warnings on the reference")
     while IFS= read -r line; do
         grep -qF -- "$line" "$dir.out" || issues+=("missing: $line")

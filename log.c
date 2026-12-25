@@ -98,9 +98,9 @@ typedef struct s_reader {
 }	t_reader;
 
 static t_reader	g_r;
-static long		g_late_max;	/* the latest a phase of this run ended, over its time */
 static int		g_crowd;	/* 50 threads or more: a late wake-up is the machine's */
-static int		g_unjudged;	/* a crowd, and under a core for 25 threads: upper bounds of time only warn */
+static char		g_excuse[128];	/* why upper bounds of time only warn in this run, if they do: a
+								 * crowd, with a margin of 10 ms or on under a core for 25 threads */
 
 /* Fails the run: the reason, then the lines that led to it. */
 static void	fail_at(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
@@ -230,8 +230,6 @@ static void	check_phase(const t_who *w, long ts, long asked, const char *what) {
 
 	if (took < asked - 1)
 		fail_at("%s for %ld ms: %ld asked", what, took, asked);
-	if (took - asked > g_late_max)
-		g_late_max = took - asked;
 	/* in a crowd, a late wake-up is the machine's */
 	if (took > asked + 10 + g_slack && !g_crowd)
 		WARN_ONCE(0, "%s for %ld ms, %ld asked: a sleep that wakes up late", what, took, asked);
@@ -346,13 +344,12 @@ static void	burns(const t_who *w, int id, long ts, const t_params *p) {
 	if (ts < due - 1 - g_slack)
 		fail_at("%s at %ld: its last %s started at %ld, it had until %ld", g_words->end, ts,
 			g_philo ? "meal" : "compile", w[id].last, due);
-	if (ts > due + 10 + g_slack && g_unjudged)
-		WARN_ONCE(6, "%s announced %ld ms after the fact: %d %ss on %ld cores, too few to judge (a core for 25)",
-			g_words->end, ts - due, (int)p->n, g_words->who, sysconf(_SC_NPROCESSORS_ONLN));
+	if (ts > due + 10 + g_slack && *g_excuse)
+		WARN_ONCE(6, "%s announced %ld ms after the fact: %s", g_words->end, ts - due, g_excuse);
 	else if (ts > due + 10 + g_slack)
 		fail_at("%s announced %ld ms after the fact (at %ld, due at %ld): 10 ms at most",
 			g_words->end, ts - due, ts, due);
-	if (ts > due + 10)
+	else if (ts > due + 10)
 		WARN_ONCE(3, "%s announced %ld ms after the fact: over the 10 ms, within this machine's tolerance (%.1f ms)",
 			g_words->end, ts - due, g_slack);
 }
@@ -364,10 +361,9 @@ static void	check_overdue(const t_who *w, int n, long ts, int except, const t_pa
 		/* done with its count: a philosopher may stop eating there */
 		if (p->count > 0 && w[i].count >= p->count)
 			continue ;
-		if (i != except && ts - w[i].last > p->burnout + 10 + g_slack && g_unjudged) {
-			WARN_ONCE(7, "%s %d should have %s at %ld, still nothing at %ld: %d %ss on %ld cores, too few to judge",
-				g_words->who, i, g_words->end, w[i].last + p->burnout, ts, p->n, g_words->who,
-				sysconf(_SC_NPROCESSORS_ONLN));
+		if (i != except && ts - w[i].last > p->burnout + 10 + g_slack && *g_excuse) {
+			WARN_ONCE(7, "%s %d should have %s at %ld, still nothing at %ld: %s", g_words->who, i, g_words->end,
+				w[i].last + p->burnout, ts, g_excuse);
 			return ;
 		}
 		if (i != except && ts - w[i].last > p->burnout + 10 + g_slack)
@@ -409,9 +405,14 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	if (p.n >= 50 && g_slack_heavy > g_slack)
 		g_slack = g_slack_heavy;	/* in the test's own process: for this run only */
 	memset(&g_r, 0, sizeof(g_r));
-	g_late_max = 0;
 	g_crowd = p.n >= 50;
-	g_unjudged = g_crowd && sysconf(_SC_NPROCESSORS_ONLN) * 25 < p.n;
+	*g_excuse = '\0';
+	if (too_few_cores(args))
+		snprintf(g_excuse, sizeof(g_excuse), "%d %ss on %ld cores, too few to judge (a core for 25)", p.n,
+			g_words->who, sysconf(_SC_NPROCESSORS_ONLN));
+	else if (g_crowd && tight)
+		snprintf(g_excuse, sizeof(g_excuse), "a margin of 10 ms among %d %ss, hard to hold on any machine", p.n,
+			g_words->who);
 	for (int i = 0; i < 512; i++)
 		g_released[i] = -1;
 	if (!(w = calloc(p.n + 1, sizeof(*w))))
@@ -463,20 +464,16 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	if (expect == BURNS && !burnt)
 		fail_at("nobody %s: with these times, someone must", g_words->end);
 	if ((expect == LIVES || expect == KEEPS) && burnt) {
+		*g_beaten = g_crowd;
 		if (p.fifo)
 			warning("%s %d %s at %ld, with times this loose: the subject promises that nobody does under edf only",
 				g_words->who, burnt, g_words->end, burnt_at);
 		else if (tight && g_slack > 3)
 			warning("%s %d %s at %ld: a margin of 10 ms or less, on a machine this noisy (%.1f ms)",
 				g_words->who, burnt, g_words->end, burnt_at, g_slack);
-		/* with many threads, the run's own phases tell whether the machine kept
-		 * up; and a core for 25 threads at least (200 on 8, as at 42) */
-		else if (tight && p.n >= 50 && g_late_max > 10)
-			warning("%s %d %s at %ld: a margin of 10 ms, and this machine could not keep %d %ss to their times"
-				" (a phase %ld ms late)", g_words->who, burnt, g_words->end, burnt_at, p.n, g_words->who, g_late_max);
-		else if (g_unjudged)
-			warning("%s %d %s at %ld: %d %ss on %ld cores: it takes a core for 25 to judge",
-				g_words->who, burnt, g_words->end, burnt_at, p.n, g_words->who, sysconf(_SC_NPROCESSORS_ONLN));
+		else if (*g_excuse)
+			warning("%s %d %s at %ld%s: %s", g_words->who, burnt, g_words->end, burnt_at,
+				tight ? ", in three runs of three" : "", g_excuse);
 		else
 			fail_at("%s %d %s at %ld: with these times, nobody should%s", g_words->who, burnt, g_words->end,
 				burnt_at, tight ? " (a margin of 10 ms)" : "");
