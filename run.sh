@@ -312,13 +312,25 @@ check_norm() {
     fi
 }
 
-# check_readme: README.md as the subjects describe it. A missing one fails;
-# its shape only warns, and only on what a pattern can tell for sure, so a
-# README in any language passes: a first line that is not the English
+# in_english <file>: are one word in 25 or more among the commonest of English?
+# Its prose has one in ten at least, other languages next to none. Code and the
+# subject's first line do not count; under 50 words, it cannot be told: yes.
+in_english() {
+    awk '/^[ \t]*(```|~~~)/ {f = !f; next} f || /This project has been created/ {next}
+        {gsub(/`[^`]*`|<[^>]*>|https?:[^ )]*/, " "); print tolower($0)}' "$1" | tr -cs 'a-z' '\n' \
+        | awk '/^(the|of|and|to|with|that|this|each|when|from|are)$/ {e++} /./ {n++} END {exit !(n < 50 || e * 25 >= n)}'
+}
+
+# check_readme [english]: README.md as the subjects describe it. A missing one
+# fails; its shape only warns, and only on what a pattern can tell for sure, so
+# a README in any language passes: a first line that is not the English
 # sentence may be its translation, of which only the italics and the "42"
-# are checked, and sections not named in English are counted.
+# are checked, and sections not named in English are counted. With "english",
+# as Codexion and Philosophers ask, another language warns, and the first line
+# must be the sentence of the subject, word for word.
 check_readme() {
-    local issues=() readme=README.md top first text italic=0 n missing=() s
+    local issues=() readme=README.md top first text italic=0 n missing=() s english=0 named=0
+    local sentence='^This project has been created as part of the 42 curriculum by [[:alnum:]-]+(, [[:alnum:]-]+)*\.?$'
     step 📖 README
     # the root of the git repository may be above the project
     if [[ ! -f $readme ]] && top=$(git rev-parse --show-toplevel 2>/dev/null) && [[ -f $top/README.md ]]; then
@@ -330,6 +342,12 @@ check_readme() {
         if [[ -n $s ]]; then say "$s found, but the subject asks for README.md"; else say "no README.md at the root of the repository"; fi
         return
     fi
+    [[ ${1:-} == english ]] && english=1 named=1
+    # told once: the sections are then checked as in any language
+    if [[ $english -eq 1 ]] && ! in_english "$readme"; then
+        issues+=("not written in English: the subject asks for it")
+        named=0
+    fi
     # the first line with text, without a quote mark, a line break or HTML
     # wrappers: none of them changes how it shows
     first=$(sed $'1s/^\xEF\xBB\xBF//; s/\r$//' "$readme" | grep -m 1 '[^[:space:]]' \
@@ -338,7 +356,14 @@ check_readme() {
     # *x*, ***x***, **_x_**, _x_, ___x___, <i>x</i> or <em>x</em>, but not **bold**
     grep -qiE '^(\*[^*](.*[^*])?\*|\*\*\*.+\*\*\*|\*\*_.+_\*\*|_[^_](.*[^_])?_|___.+___|__\*.+\*__|<(i|em)>.*</(i|em)>)\.?$' <<< "$first" && italic=1
     text=$(sed -E 's#^(\*+|_+|<(i|em)>)+##I; s#(\*+|_+|</(i|em)>)+\.?$##I; s/[[:space:]]+/ /g' <<< "$first")
-    if grep -qi '^This project' <<< "$text"; then
+    if [[ $english -eq 1 ]]; then
+        # as it shows: without the link or the emphasis a login may have
+        s=$(sed -E 's/\[([^]]*)\]\([^)]*\)/\1/g; s#</?a( [^>]*)?>##gI; s/[*_`]//g' <<< "$text")
+        if [[ $first != *'<login'* && ! $s =~ $sentence ]]; then
+            issues+=("first line, in italics and word for word: *This project has been created as part of the 42 curriculum by <login1>[, <login2>...].*")
+            italic=1
+        fi
+    elif grep -qi '^This project' <<< "$text"; then
         grep -qiE "^This project has been created as part of (the )?42[^ ]*( [^ ]+)? curriculum by [^ ]" <<< "$text" \
             || issues+=("first line: should read *This project has been created as part of the 42 curriculum by <login>*")
     elif [[ $text != *42* || $first == '#'* ]] || [[ $italic -eq 0 && ${#text} -lt 25 ]]; then
@@ -350,7 +375,10 @@ check_readme() {
     for s in Description Instructions Res+ources; do
         grep -qiE "^\s*(#+|[*_]{1,2}|<h[1-6][^>]*>).*$s" "$readme" || missing+=("${s/s+/s}")
     done
-    if [[ ${#missing[@]} -gt 0 ]]; then
+    if [[ ${#missing[@]} -gt 0 && $named -eq 1 ]]; then
+        printf -v s '%s, ' "${missing[@]}"
+        issues+=("no ${s%, } section")
+    elif [[ ${#missing[@]} -gt 0 ]]; then
         # headings in #, HTML, bold or underlined, outside code blocks
         n=$(awk '{sub(/\r$/, "")} /^[ \t]*(```|~~~)/ {f = !f; prev = ""; next} f {next}
             /^ ? ? ?#+[ \t]+[^ \t]/ || /^[ \t]*<[hH][1-6][ >]/ || /^[ \t]*(\*\*|__)[^*_].*(\*\*|__)[ \t]*:?[ \t]*$/ {n++}
@@ -695,7 +723,7 @@ vg_report() {
         max = verbose ? ng : 5
         for (i = 1; i <= ng && i <= max; i++) {
             k = order[i]
-            printf "%s[KO]%s %s", st[k] == "KO" ? red : yellow, reset, what[k]
+            printf "%s[%s]%s %s", st[k] == "KO" ? red : yellow, st[k], reset, what[k]
             if (leak[k]) {
                 printf ": %s in %s", plural(bytes[k], "byte"), plural(blocks[k], "block")
                 if (st[k] == "WARN" && what[k] !~ /definitely|indirectly/) printf " (held at exit: not a leak for Valgrind, worth freeing)"
@@ -777,7 +805,7 @@ fold_same() {
     {
         line[NR] = $0; p = plain($0)
         if (p ~ /^── /) { sec = p; sub(/^── /, "", sec); if (index(sec, " ──")) sec = substr(sec, 1, index(sec, " ──") - 1) }
-        if (p ~ /^\[(OK|KO)\] /) { b = NR; name[b] = substr(p, 6); tag[b] = substr(p, 2, 2); in_sec[b] = sec }
+        if (p ~ /^\[(OK|KO|WARN)\] /) { b = NR; name[b] = p; sub(/^[^ ]* /, "", name[b]); tag[b] = substr(p, 2, 2); in_sec[b] = sec }
         else if (b && p ~ /^     /) { if (!(b in why) && p ~ /^     (↳|⚠) /) why[b] = tag[b] SUBSEP p }
         else b = 0
         blk[NR] = b
@@ -956,8 +984,20 @@ part_sources() {
 includes() { part_sources "$1" .h | xargs -r -n 1 dirname | sort -u | sed 's|^|-I|'; }
 
 # ThreadSanitizer, as asan_start and asan_ready: tsan_ready sets TSAN to its
-# flags, or empty, with a warning, when it does not work here
-tsan_start() { job tsan sh -c "cc -fsanitize=thread '$TMP/probe.c' -o '$TMP/tprobe' && timeout 10 '$TMP/tprobe'"; }
+# flags, or empty, with a warning, when it does not work here. Where the kernel
+# randomizes addresses a lot, it dies at start, but not every time: setarch -R
+# turns that off (FAIRY_NOASLR, for tool_tests.c), and it must start ten times.
+tsan_start() {
+    export FAIRY_NOASLR
+    FAIRY_NOASLR=$(uname -m)
+    setarch "$FAIRY_NOASLR" -R true 2> /dev/null || FAIRY_NOASLR=""
+    job tsan tsan_probe
+}
+tsan_probe() {
+    local i
+    cc -fsanitize=thread "$TMP/probe.c" -o "$TMP/tprobe" || return 1
+    for i in {1..10}; do timeout 10 ${FAIRY_NOASLR:+setarch "$FAIRY_NOASLR" -R} "$TMP/tprobe" || return 1; done
+}
 tsan_ready() {
     await tsan
     TSAN=-fsanitize=thread
@@ -1030,11 +1070,13 @@ check_part() {
         ok
     fi
 
-    # Codexion asks for a priority queue of its own: a name tells it, or the
-    # evaluator does
+    # Codexion asks for a priority queue of its own: a name tells it, in the code
+    # or of a file (comments do not count), or the evaluator does
     [[ $NAME == codexion ]] || return 0
     step 🧮 "Priority queue"
-    if part_sources "$dir" | xargs -r grep -qiE 'heap|sift|priority|percolate|bubble_?(up|down)|pqueue'; then
+    if { part_sources "$dir"; part_sources "$dir" | xargs -r cat \
+        | { perl -0777 -pe 's{/\*.*?\*/}{ }gs; s{//[^\n]*}{}g' 2> /dev/null || cat; }; } \
+        | grep -iE 'heap|sift|priority|percolate|bubble_?(up|down)|pqueue' > /dev/null; then
         ok
     else
         warn; say "no heap, sift or priority in the sources: the subject asks for a priority queue, show it to your evaluator"
@@ -1086,7 +1128,7 @@ fi
 if [[ ${#issues[@]} -gt 0 ]]; then verdict "${issues[@]}"; exit 1; fi
 report_untracked Makefile README.md '*.c' '*.h' '*/Makefile' || ok
 
-check_readme
+check_readme english
 [[ $SUBJECT == codexion ]] && readme_sections
 check_norm
 

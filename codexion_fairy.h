@@ -96,6 +96,7 @@ extern double			g_slack_heavy;	// the same, measured with 200 threads: for 50 of
 extern const t_test		*g_current;	// the test running, for its fn
 extern int				*g_hung;	// shared by the tests: a run hung, the next ones are given less time
 extern int				*g_loose;	// shared too: the log is not quite the subject's, see check_format
+extern int				*g_beaten;	// shared too: a crowded level was lost, with a warning, see check_log
 
 // =============================
 // 🪄 Macro(s)

@@ -190,10 +190,13 @@ static void	save(const char *title, const char *text) {
 /* ************************************************************************** */
 
 /* Its report: "WARNING: ThreadSanitizer: <kind> (pid=...)", then stacks, each
- * under a line ending in ':' ("Write of size 4 at 0x... by thread T2:") */
+ * under a line ending in ':' ("Write of size 4 at 0x... by thread T2:"). Or
+ * "ERROR: ThreadSanitizer: SEGV on ...", then one stack: it catches the signal,
+ * and the program just exits with 66. */
 static void	parse_tsan(const char *err) {
 	char		kind[128] = "", where[600] = "", label[32] = "", fr[600], line[1024];
-	int			in = 0, have = 0;
+	int			in = 0, have = 0;	/* in: 1 in a warning, 2 in a crash */
+	const char	*crash;
 
 	for (const char *l = err; *l; l += strcspn(l, "\n") + (l[strcspn(l, "\n")] == '\n')) {
 		snprintf(line, sizeof(line), "%.*s", (int)strcspn(l, "\n"), l);
@@ -201,12 +204,15 @@ static void	parse_tsan(const char *err) {
 			snprintf(kind, sizeof(kind), "%.*s", (int)(strstr(line, " (pid") ? strstr(line, " (pid") - line - 26
 				: (long)strlen(line + 26)), line + 26);
 			where[0] = '\0', in = 1;
+		} else if ((crash = strstr(line, "ERROR: ThreadSanitizer: "))) {
+			snprintf(kind, sizeof(kind), "crashed, %.*s", (int)strcspn(crash + 24, " "), crash + 24);
+			where[0] = label[0] = '\0', in = 2, have = 0;
 		} else if (in && !strncmp(line, "SUMMARY: ThreadSanitizer", 24)) {
 			/* a thread left unjoined warns; signal-unsafe calls are the tool's own concern */
 			if (!strstr(kind, "signal-unsafe"))
 				add(kind, where, strstr(kind, "thread leak") != NULL);
 			in = 0;
-		} else if (in && line[0] == ' ' && line[strlen(line) - 1] == ':' && !strstr(line, "    #")) {
+		} else if (in == 1 && line[0] == ' ' && line[strlen(line) - 1] == ':' && !strstr(line, "    #")) {
 			const char	*w = line + strspn(line, " ");
 
 			/* "Write of size", "Previous read of size", "Mutex M1 acquired here" */
@@ -223,7 +229,7 @@ static void	parse_tsan(const char *err) {
 			if (strstr(w, "created") || (strcmp(label, "write") && strcmp(label, "read") && strcmp(label, "lock")))
 				label[0] = '\0';
 			have = 0;
-		} else if (in && !have && label[0] && tsan_frame(line, fr, sizeof(fr))) {
+		} else if (in && !have && (label[0] || in == 2) && tsan_frame(line, fr, sizeof(fr))) {
 			where_add(where, sizeof(where), label, fr);
 			have = 1;
 		}
@@ -329,6 +335,7 @@ static const char	*g_args;
 static void	under_tool(void) {
 	static const char	*helgrind[] = {"valgrind", "--tool=helgrind", "--fullpath-after=", NULL, NULL};
 	static const char	*drd[] = {"valgrind", "--tool=drd", "--check-stack-var=yes", "--fullpath-after=", NULL, NULL};
+	static const char	*tsan[] = {"setarch", NULL, "-R", NULL};
 	const char			**prefix = NULL;
 	char				logopt[256], path[] = "/tmp/codexion-fairy.vgXXXXXX", *text = NULL, title[256];
 	t_run				run;
@@ -340,12 +347,13 @@ static void	under_tool(void) {
 			die("fairy: mkstemp");
 		snprintf(logopt, sizeof(logopt), "--log-file=%s", path);
 		prefix[prefix == drd ? 4 : 3] = logopt;
-	}
+	} else if (!strcmp(g_tool, "tsan") && (tsan[1] = getenv("FAIRY_NOASLR")) && *tsan[1])
+		prefix = tsan;
 	/* a second at most on an idle machine; a deadlock costs the long wait once */
 	run_program(prefix, g_args, *g_hung ? 10000 : 30000, &run);
 	*g_hung |= run.timed_out;
 	snprintf(title, sizeof(title), "%s · %s", g_tool, g_args);
-	if (prefix) {
+	if (fd >= 0) {
 		struct stat	st;
 
 		if (fstat(fd, &st) == 0 && (text = calloc(1, st.st_size + 1)) && pread(fd, text, st.st_size, 0) >= 0)
@@ -354,6 +362,10 @@ static void	under_tool(void) {
 		unlink(path);
 	} else if (!strcmp(g_tool, "tsan"))
 		parse_tsan(run.err);
+	if (strstr(run.err, "FATAL: ThreadSanitizer")) {
+		warning("ThreadSanitizer could not start: this run was NOT checked");
+		_exit(2);
+	}
 	if (!strcmp(g_tool, "asan") && strstr(run.err, "ERROR: AddressSanitizer")) {
 		fputs(run.err, stderr);		/* the core sums it up */
 		_exit(1);
