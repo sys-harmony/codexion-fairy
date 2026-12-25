@@ -72,15 +72,17 @@ A Codexion whose dongles ignore their cooldown:
 [KO] 4 450 200 100 100 5 100 edf · the cooldown makes it
      ↳ takes a dongle released at 200: its cooldown of 100 ms ends at 300
        200 3 is debugging
-       200 2 has taken a dongle
+       200 1 is debugging
        200 2 has taken a dongle  ◀
 
 ── liveness · edf · run 1/2 ──────────────────
 [KO] 2 500 100 100 100 5 100 edf
-     ↳ compiles with a dongle released at 100: its cooldown of 100 ms ends at 200
-       100 2 has taken a dongle
-       100 2 has taken a dongle
-       100 2 is compiling  ◀
+     ↳ takes a dongle released at 100: its cooldown of 100 ms ends at 200
+       0 1 is compiling
+       100 1 is debugging
+       100 2 has taken a dongle  ◀
+     … the same in 1 more test:
+       2 500 100 100 100 5 100 edf (in liveness · edf · run 2/2)
 …
 
 💥 Faults ............................... Done
@@ -91,7 +93,7 @@ A Codexion whose dongles ignore their cooldown:
 ║            OH NO... YOU FAILED!            ║
 ╚════════════════════════════════════════════╝
 
-✘ Tests · 9/92 tests failed · 80.98s
+✘ Tests · 9/93 tests failed · 81.70s
 ```
 
 And one that reads its stop flag without the mutex:
