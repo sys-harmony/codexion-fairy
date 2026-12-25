@@ -892,7 +892,8 @@ few() { awk 'NR <= 4 {printf "%s%s", sep, $0; sep = " "} END {if (NR > 4) printf
 
 # rules_job: build, make clean, make re, make fclean, in a copy of the project,
 # so that it runs beside the other steps. make re rebuilds everything, which
-# fclean then has to remove. One line per problem: "fail: ..." or "warn: ...".
+# fclean then has to remove. Between them, the headers are touched: do objects
+# depend on them? One line per problem: "fail: ...", "warn: ..." or "note: ...".
 rules_job() {
     local dir=$TMP/rules left before
     mkdir "$dir" && tar --exclude=.git --exclude="$TESTER" -cf - . | tar -xf - -C "$dir" && cd "$dir" || return 1
@@ -904,7 +905,13 @@ rules_job() {
     [[ -f $NAME ]] || echo "warn: make clean removes $NAME: only the objects should go"
     before=$(stat -c %y "$NAME" 2> /dev/null)
     if ! make re > /dev/null 2>&1; then echo "fail: make re fails"
-    elif [[ ! -f $NAME || $(stat -c %y "$NAME") == "$before" ]]; then echo "fail: make re does not rebuild $NAME"; fi
+    elif [[ ! -f $NAME || $(stat -c %y "$NAME") == "$before" ]]; then echo "fail: make re does not rebuild $NAME"
+    elif [[ -n $(find . -name '*.h' -print -exec touch {} +) ]]; then
+        before=$(stat -c %y "$NAME")
+        make -j"$JOBS" > /dev/null 2>&1 || make > /dev/null 2>&1
+        [[ $(stat -c %y "$NAME" 2> /dev/null) != "$before" ]] \
+            || echo "note: a header changed, make rebuilds nothing: no object depends on it (not in the subject)"
+    fi
     make fclean > /dev/null 2>&1 || echo "fail: make fclean fails"
     left=$(leftovers | few)
     [[ -z $left ]] || echo "fail: make fclean leaves: $left"
@@ -912,7 +919,7 @@ rules_job() {
 
 # check_clean_rules [label]: the verdict of rules_job, started with `job rules rules_job`
 check_clean_rules() {
-    local issues=() notes=() line
+    local issues=() notes=() infos=() line
     step 🧼 "${1:-Clean rules}"
     await rules
     [[ $(rc rules) -eq 0 ]] || notes+=("could not copy the project to try the rules")
@@ -920,12 +927,13 @@ check_clean_rules() {
         case $line in
             fail:*) issues+=("${line#fail: }") ;;
             warn:*) notes+=("${line#warn: }") ;;
+            note:*) infos+=("${line#note: }") ;;    # said, without a warning: most projects have it
         esac
     done < "$TMP/rules.log"
     if [[ ${#issues[@]} -gt 0 ]]; then verdict "${issues[@]}"
     elif [[ ${#notes[@]} -gt 0 ]]; then warn
     else ok; fi
-    for line in "${notes[@]}"; do say "$line"; done
+    for line in "${notes[@]}" "${infos[@]}"; do say "$line"; done
 }
 # ---- end of make -------------------------------------------------------------
 
