@@ -226,9 +226,10 @@ static void	semaphores(char *buf, size_t size) {
 		closedir(d);
 }
 
-/* The semaphores a run created and did not unlink: named in a warning, then
- * unlinked, so that the next run starts clean. */
-static void	check_semaphores(const char *before) {
+/* The semaphores a run created and did not unlink: unlinked, so that the next
+ * run starts clean, and named in a warning, unless the tester killed the
+ * program (killed) before it could. */
+static void	check_semaphores(const char *before, int killed) {
 	char	after[65536], left[8192] = "", path[300];
 	size_t	n = 0;
 	int		count = 0;
@@ -248,7 +249,7 @@ static void	check_semaphores(const char *before) {
 	}
 	if (count > 3)
 		snprintf(left + n, sizeof(left) - n, " and %d more", count - 3);
-	if (count)
+	if (count && !killed)
 		warning("semaphores left in /dev/shm: %s (sem_unlink once they are open)", left);
 }
 
@@ -312,7 +313,7 @@ static void	run_test(const t_test *t) {
 	if (run.timed_out && t->expect != KEEPS)
 		*g_hung = 1;
 	if (g_philo == 2)
-		check_semaphores(before);
+		check_semaphores(before, run.timed_out);
 	check_ending(t->args, t->expect, &run);
 	if (t->expect != REJECTS)
 		check_log(t->args, t->expect, t->tight, &run);
