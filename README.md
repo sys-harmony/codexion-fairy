@@ -141,7 +141,7 @@ Warnings, for Codexion and Philosophers:
 |---|---|
 | 🔖 Subject | Codexion with a Makefile at the root; Philosophers with `philo/`, and its bonus with `philo_bonus/` |
 | 📂 Files | a Makefile and sources for each program; project files not committed, or deleted but still committed (warning) |
-| 📖 README | at the root (failure), in English as both subjects ask, with the italic first line, *Description*, *Instructions*, *Resources* and how AI was used (warnings) |
+| 📖 README | at the root (failure), in English as both subjects ask, with their first line in italics, word for word, *Description*, *Instructions*, *Resources* and how AI was used (warnings) |
 | 📑 README sections | Codexion's *Blocking cases handled* and *Thread synchronization mechanisms* (warnings) |
 | 📝 Norm | `norminette` on the graded files |
 | 🔧 Makefile | `$(NAME)`, `all`, `clean`, `fclean`, `re`; `cc` with `-Wall -Wextra -Werror`, and `-pthread` for Codexion, read in what `make -n` really runs |

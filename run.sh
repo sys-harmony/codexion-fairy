@@ -326,9 +326,11 @@ in_english() {
 # a README in any language passes: a first line that is not the English
 # sentence may be its translation, of which only the italics and the "42"
 # are checked, and sections not named in English are counted. With "english",
-# as Codexion and Philosophers ask, another language warns.
+# as Codexion and Philosophers ask, another language warns, and the first line
+# must be the sentence of the subject, word for word.
 check_readme() {
-    local issues=() readme=README.md top first text italic=0 n missing=() s
+    local issues=() readme=README.md top first text italic=0 n missing=() s english=0 named=0
+    local sentence='^This project has been created as part of the 42 curriculum by [[:alnum:]-]+(, [[:alnum:]-]+)*\.?$'
     step 📖 README
     # the root of the git repository may be above the project
     if [[ ! -f $readme ]] && top=$(git rev-parse --show-toplevel 2>/dev/null) && [[ -f $top/README.md ]]; then
@@ -340,10 +342,11 @@ check_readme() {
         if [[ -n $s ]]; then say "$s found, but the subject asks for README.md"; else say "no README.md at the root of the repository"; fi
         return
     fi
-    # told once: the rest is then checked as in any language
-    if [[ ${1:-} == english ]] && ! in_english "$readme"; then
+    [[ ${1:-} == english ]] && english=1 named=1
+    # told once: the sections are then checked as in any language
+    if [[ $english -eq 1 ]] && ! in_english "$readme"; then
         issues+=("not written in English: the subject asks for it")
-        set --
+        named=0
     fi
     # the first line with text, without a quote mark, a line break or HTML
     # wrappers: none of them changes how it shows
@@ -353,12 +356,16 @@ check_readme() {
     # *x*, ***x***, **_x_**, _x_, ___x___, <i>x</i> or <em>x</em>, but not **bold**
     grep -qiE '^(\*[^*](.*[^*])?\*|\*\*\*.+\*\*\*|\*\*_.+_\*\*|_[^_](.*[^_])?_|___.+___|__\*.+\*__|<(i|em)>.*</(i|em)>)\.?$' <<< "$first" && italic=1
     text=$(sed -E 's#^(\*+|_+|<(i|em)>)+##I; s#(\*+|_+|</(i|em)>)+\.?$##I; s/[[:space:]]+/ /g' <<< "$first")
-    if grep -qi '^This project' <<< "$text"; then
+    if [[ $english -eq 1 ]]; then
+        # as it shows: without the link or the emphasis a login may have
+        s=$(sed -E 's/\[([^]]*)\]\([^)]*\)/\1/g; s#</?a( [^>]*)?>##gI; s/[*_`]//g' <<< "$text")
+        if [[ $first != *'<login'* && ! $s =~ $sentence ]]; then
+            issues+=("first line, in italics and word for word: *This project has been created as part of the 42 curriculum by <login1>[, <login2>...].*")
+            italic=1
+        fi
+    elif grep -qi '^This project' <<< "$text"; then
         grep -qiE "^This project has been created as part of (the )?42[^ ]*( [^ ]+)? curriculum by [^ ]" <<< "$text" \
             || issues+=("first line: should read *This project has been created as part of the 42 curriculum by <login>*")
-    elif [[ ${1:-} == english ]]; then
-        issues+=("first line, in italics: *This project has been created as part of the 42 curriculum by <login>*")
-        italic=1
     elif [[ $text != *42* || $first == '#'* ]] || [[ $italic -eq 0 && ${#text} -lt 25 ]]; then
         issues+=("first line, in italics: *This project has been created as part of the 42 curriculum by <login>*, or its translation")
         italic=1
@@ -368,7 +375,7 @@ check_readme() {
     for s in Description Instructions Res+ources; do
         grep -qiE "^\s*(#+|[*_]{1,2}|<h[1-6][^>]*>).*$s" "$readme" || missing+=("${s/s+/s}")
     done
-    if [[ ${#missing[@]} -gt 0 && ${1:-} == english ]]; then
+    if [[ ${#missing[@]} -gt 0 && $named -eq 1 ]]; then
         printf -v s '%s, ' "${missing[@]}"
         issues+=("no ${s%, } section")
     elif [[ ${#missing[@]} -gt 0 ]]; then
