@@ -161,7 +161,7 @@ Warnings, for Codexion and Philosophers:
 
 - every line is `<timestamp_in_ms> <id> <state>`, with one of the subject's five states, word for word (checked first, on two runs), and nothing follows a burnout
 - nobody takes a dongle while compiling or debugging, or one that a neighbour is compiling with; nobody compiles with fewer than two, or beside a neighbour who does; alone at the table, a coder takes the only dongle and never compiles
-- a dongle is not used again before its cooldown is over
+- a dongle is not taken again before its cooldown is over, even to wait and compile later
 - compile, debug and refactor last at least their time
 - a burnout is announced within 10 ms of the deadline (last compile start + `time_to_burnout`), plus the machine's tolerance, and nobody outlives theirs
 - the program stops once everyone reached the count, and everyone did; without a count, it never goes silent

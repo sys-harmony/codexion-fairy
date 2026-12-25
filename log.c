@@ -130,7 +130,8 @@ static int	dongle(int id, int side, int n) {
  * A program releases its dongles, then says "is debugging": in between, a
  * neighbour may take them and say so first. Someone compiling for the log,
  * but whose time is up (and the cooldown after it), may thus have released:
- * settle counts it so, released as early as its time allows.
+ * settle counts it so. When a dongle was released, g_released, is thus when
+ * its compile was due to end, not when the log says so.
  */
 static long	g_released[512];
 
@@ -141,17 +142,23 @@ static int	settle(t_who *w, int n, int id, long ts, const t_params *p) {
 		return 0;
 	o->done = 1;
 	o->held = 0;
-	/* its earliest release: truncated milliseconds may make a compile end 2 ms early */
-	g_released[dongle(id, 0, n) % 512] = o->since + p->work - 2;
-	g_released[dongle(id, 1, n) % 512] = o->since + p->work - 2;
+	g_released[dongle(id, 0, n) % 512] = o->since + p->work;
+	g_released[dongle(id, 1, n) % 512] = o->since + p->work;
 	return 1;
 }
 
+/* Is this dongle in its cooldown? With 3 ms to spare: truncated milliseconds
+ * may make a compile end 2 ms early, and the cooldown 1 ms short. */
+static int	cooling(int d, long ts, const t_params *p) {
+	return p->cooldown > 0 && g_released[d % 512] >= 0 && ts < g_released[d % 512] + p->cooldown - 3;
+}
+
 /* A neighbour who compiles has the dongle between them, both of them at a
- * table of two: what is left to take? Once it is done compiling, only the
- * cooldown forbids it. */
+ * table of two, and one in its cooldown is nobody's: what is left to take?
+ * Once the neighbour is done compiling, only the cooldown forbids it. */
 static void	check_neighbours(t_who *w, int n, int id, long ts, const t_params *p) {
-	int	with[2], busy = 0, left = 2;
+	int		with[2], busy = 0, left = 2;
+	long	rel = -1;
 
 	for (int side = -1; side <= (n == 2 ? -1 : 1); side += 2) {
 		int	other = (id - 1 + side + n) % n + 1;
@@ -169,6 +176,16 @@ static void	check_neighbours(t_who *w, int n, int id, long ts, const t_params *p
 			fail_at("takes a dongle released at %ld: its cooldown of %ld ms ends at %ld",
 				w[with[i]].since + p->work, p->cooldown, w[with[i]].since + p->work + p->cooldown);
 	}
+	/* never one that a neighbour compiles with: it was past its cooldown then */
+	for (int side = 0; side < 2; side++) {
+		if (!cooling(dongle(id, side, n), ts, p))
+			continue ;
+		rel = g_released[dongle(id, side, n) % 512];
+		left--;
+	}
+	if (w[id].held > left && rel >= 0)
+		fail_at("takes a dongle released at %ld: its cooldown of %ld ms ends at %ld", rel, p->cooldown,
+			rel + p->cooldown);
 	if (w[id].held > left && busy == 2)
 		fail_at("takes a %s, while %ss %d and %d are %s with both of its own", g_words->thing, g_words->who,
 			with[0], with[1], g_words->working);
@@ -272,10 +289,10 @@ static void	works(t_who *w, int n, int id, long ts, const t_params *p) {
 			fail_at("%s while %s %d is %s: they share a %s", g_words->working, g_words->who, other,
 				g_words->working, g_words->thing);
 	}
-	for (int side = 0; side < 2 && p->cooldown > 0; side++) {
+	for (int side = 0; side < 2; side++) {
 		long	rel = g_released[dongle(id, side, n) % 512];
 
-		if (rel >= 0 && ts < rel + p->cooldown - 1)
+		if (cooling(dongle(id, side, n), ts, p))
 			fail_at("compiles with a dongle released at %ld: its cooldown of %ld ms ends at %ld",
 				rel, p->cooldown, rel + p->cooldown);
 	}
@@ -294,8 +311,8 @@ static void	rests(t_who *w, int n, int id, long ts, const t_params *p) {
 		fail_at("%s without %s first", g_philo ? "sleeping" : "debugging", g_words->working);
 	check_phase(me, ts, p->work, g_philo ? "ate" : "compiled");
 	if (!me->done) {
-		g_released[dongle(id, 0, n) % 512] = ts;
-		g_released[dongle(id, 1, n) % 512] = ts;
+		g_released[dongle(id, 0, n) % 512] = me->since + p->work;
+		g_released[dongle(id, 1, n) % 512] = me->since + p->work;
 	}
 	me->held = 0;
 	me->done = 0;
