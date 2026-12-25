@@ -194,7 +194,7 @@ The tester is tested too. It must pass a reference Codexion and a reference Phil
 
 ## 📋 Requirements
 
-Linux with `bash` 4.4+, `cc` (AddressSanitizer and ThreadSanitizer used when available), `make`, `nm`, `valgrind`, `norminette` (`pipx install norminette`), `perl` and coreutils. A missing tool stops the run with the package that provides it; `valgrind` and `norminette` only skip their check. On a recent kernel, the sanitizers may need `sudo sysctl vm.mmap_rnd_bits=28`: the tester says so.
+Linux with `bash` 4.4+, `cc` (AddressSanitizer and ThreadSanitizer used when available), `make`, `nm`, `valgrind`, `norminette` (`pipx install norminette`), `perl` and coreutils. A missing tool stops the run with the package that provides it; `valgrind` and `norminette` only skip their check. ThreadSanitizer runs under `setarch -R`, without which it seldom starts on a recent kernel; AddressSanitizer may need `sudo sysctl vm.mmap_rnd_bits=28` there: the tester says so.
 
 ## 📁 Structure
 

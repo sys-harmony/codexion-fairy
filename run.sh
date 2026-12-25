@@ -977,8 +977,20 @@ part_sources() {
 includes() { part_sources "$1" .h | xargs -r -n 1 dirname | sort -u | sed 's|^|-I|'; }
 
 # ThreadSanitizer, as asan_start and asan_ready: tsan_ready sets TSAN to its
-# flags, or empty, with a warning, when it does not work here
-tsan_start() { job tsan sh -c "cc -fsanitize=thread '$TMP/probe.c' -o '$TMP/tprobe' && timeout 10 '$TMP/tprobe'"; }
+# flags, or empty, with a warning, when it does not work here. Where the kernel
+# randomizes addresses a lot, it dies at start, but not every time: setarch -R
+# turns that off (FAIRY_NOASLR, for tool_tests.c), and it must start ten times.
+tsan_start() {
+    export FAIRY_NOASLR
+    FAIRY_NOASLR=$(uname -m)
+    setarch "$FAIRY_NOASLR" -R true 2> /dev/null || FAIRY_NOASLR=""
+    job tsan tsan_probe
+}
+tsan_probe() {
+    local i
+    cc -fsanitize=thread "$TMP/probe.c" -o "$TMP/tprobe" || return 1
+    for i in {1..10}; do timeout 10 ${FAIRY_NOASLR:+setarch "$FAIRY_NOASLR" -R} "$TMP/tprobe" || return 1; done
+}
 tsan_ready() {
     await tsan
     TSAN=-fsanitize=thread
