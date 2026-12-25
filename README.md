@@ -131,7 +131,7 @@ Warnings, for Codexion and Philosophers:
 - a bonus whose log gets lost through a pipe (`| cat`, `> file`): a philosopher killed loses what `printf` still held
 - semaphores the bonus leaves in `/dev/shm` (removed after each run, so that the next one starts clean)
 - memory still held at exit (Valgrind's *still reachable*)
-- no `heap`, `sift` or `priority` anywhere in the sources: your evaluator will look for the priority queue
+- no `heap`, `sift` or `priority` in the code or the names of its files, comments aside: your evaluator will look for the priority queue
 - a README that is not in English, or does not look like the subject's description; a `static` variable outside any function
 - `norminette` or `valgrind` missing, `valgrind` or a sanitizer not working: that check did not run, and the tester says how to install or fix it
 

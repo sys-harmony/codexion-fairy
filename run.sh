@@ -1063,11 +1063,13 @@ check_part() {
         ok
     fi
 
-    # Codexion asks for a priority queue of its own: a name tells it, or the
-    # evaluator does
+    # Codexion asks for a priority queue of its own: a name tells it, in the code
+    # or of a file (comments do not count), or the evaluator does
     [[ $NAME == codexion ]] || return 0
     step 🧮 "Priority queue"
-    if part_sources "$dir" | xargs -r grep -qiE 'heap|sift|priority|percolate|bubble_?(up|down)|pqueue'; then
+    if { part_sources "$dir"; part_sources "$dir" | xargs -r cat \
+        | { perl -0777 -pe 's{/\*.*?\*/}{ }gs; s{//[^\n]*}{}g' 2> /dev/null || cat; }; } \
+        | grep -iE 'heap|sift|priority|percolate|bubble_?(up|down)|pqueue' > /dev/null; then
         ok
     else
         warn; say "no heap, sift or priority in the sources: the subject asks for a priority queue, show it to your evaluator"
