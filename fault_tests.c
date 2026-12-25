@@ -5,10 +5,15 @@
  * (fault.c, linked into a copy of the project): the program must stop,
  * without crashing, hanging, or leaving a process behind. A first run counts
  * the calls; past 12 of a kind, 12 of them, spread from the first to the last.
+ * That count also tells whether the program has the threads, or the processes,
+ * its subject asks for.
  */
+
+#define SEATS	4	/* coders, or philosophers, in g_args */
 
 static const char	*g_args;
 static const char	*g_kind;
+static long			g_counts[3];	/* malloc, pthread_create, fork */
 
 /* "\n  malloc at fn (src/f.c:12)": the call that failed, from the addresses
  * fault.c left in path, or nothing. A program linked at a fixed address
@@ -77,11 +82,13 @@ static void	fail_one(void) {
 	free_run(&run);
 }
 
-static void	count(long counts[3]) {
+/* Counts the calls of a run; 0 if it did not end by itself: they are unknown */
+static int	count(long counts[3]) {
 	char	path[] = "/tmp/codexion-fairy.countXXXXXX";
 	int		fd = mkstemp(path);
 	FILE	*f;
 	t_run	run;
+	int		known = 0;
 
 	if (fd < 0)
 		die("fairy: mkstemp");
@@ -92,25 +99,58 @@ static void	count(long counts[3]) {
 	free_run(&run);
 	memset(counts, 0, 3 * sizeof(*counts));
 	if ((f = fopen(path, "r"))) {
-		if (fscanf(f, "%ld %ld %ld", &counts[0], &counts[1], &counts[2]) != 3)
-			counts[0] = counts[1] = counts[2] = 0;
+		known = fscanf(f, "%ld %ld %ld", &counts[0], &counts[1], &counts[2]) == 3;
+		if (!known)
+			memset(counts, 0, 3 * sizeof(*counts));
 		fclose(f);
 	}
 	unlink(path);
+	return known;
 }
+
+/* A log can be right without a single thread: Codexion wants one per coder and
+ * a separate one to monitor them, Philosophers one per philosopher, its bonus
+ * a process per philosopher, the main one aside. */
+static void	seats(void) {
+	long	made = g_counts[g_philo == 2 ? 2 : 1];
+
+	if (g_philo == 2 && made < SEATS)
+		fail("%ld fork%s for %d philosophers: each must be a process, and the main one is not a philosopher",
+			made, made == 1 ? "" : "s", SEATS);
+	if (g_philo && made < SEATS)
+		fail("%ld thread%s created for %d philosophers: each must be one", made, made == 1 ? "" : "s", SEATS);
+	if (made < SEATS)
+		fail("%ld thread%s created for %d coders: each must be one, and a separate one monitors them", made,
+			made == 1 ? "" : "s", SEATS);
+	if (!g_philo && made < SEATS + 1)
+		fail("%ld threads created for %d coders: no separate thread monitors them", made, SEATS);
+}
+
+static const t_test	g_seats[] = {
+	{"4 coders: a thread each, and one to monitor", seats},
+};
+
+static const t_test	g_philo_seats[] = {
+	{"4 philosophers: a thread each", seats},
+};
+
+static const t_test	g_bonus_seats[] = {
+	{"4 philosophers: a process each", seats},
+};
 
 int	main(void) {
 	static const char	*kinds[] = {"malloc", "thread", "fork"};
 	static const char	*calls[] = {"malloc", "pthread_create", "fork"};
 	static const char	*titles[] = {"malloc fails", "pthread_create fails", "fork fails"};
-	long				counts[3];
 	char				names[3][12][64];
 
 	fairy_setup();
 	g_args = g_philo ? "4 800 100 60 1" : "4 800 100 50 50 1 0 edf";
-	count(counts);
+	if (count(g_counts))
+		run_group(g_philo == 2 ? "processes" : "threads",
+			g_philo == 2 ? g_bonus_seats : g_philo ? g_philo_seats : g_seats, 1);
 	for (int k = 0; k < 3; k++) {
-		long	n = counts[k];
+		long	n = g_counts[k];
 		int		tests = n < 12 ? (int)n : 12;
 		t_test	group[12];
 

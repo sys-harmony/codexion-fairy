@@ -152,7 +152,7 @@ Warnings, for Codexion and Philosophers:
 | 🧮 Priority queue | Codexion: a heap of your own, by its name (warning) |
 | ⏳ Timing | how late this machine wakes a thread that sleeps 1 ms, among 16 threads and among 200: the tolerance the timing checks add; whether something else keeps the CPU busy |
 | 🧪 Tests | invalid arguments, the log's format, then the scenarios below, their log read back |
-| 💥 Faults | each `malloc`, `pthread_create` and `fork` of a short run failing in turn: no crash, no hang, no process left behind |
+| 💥 Faults | a thread per coder and one to monitor them, a thread per philosopher, a process each in the bonus; then each `malloc`, `pthread_create` and `fork` of a short run failing in turn: no crash, no hang, no process left behind |
 | 🧵 Thread checks | ThreadSanitizer, Helgrind, DRD, AddressSanitizer and Valgrind's leak check, on short runs (Philosophers' at 60 ms or more, as its evaluation sheet asks) |
 
 **Invalid arguments:** too few, too many, negative, letters, a decimal, past `INT_MAX`, 2⁶⁴ + 10 (10 once wrapped), empty, zero coders, a scheduler other than `fifo` or `edf` (`EDF` included). The program must refuse them without running the simulation, crashing or hanging.
@@ -174,7 +174,7 @@ Warnings, for Codexion and Philosophers:
 
 **Drift and CPU:** 10 seconds with a margin of 10 ms, for a program that slips a little each round; and the CPU a quiet table of five burns: over half a core, it waits busy.
 
-**Faults:** each `malloc` (12 at most, from the first to the last), each `pthread_create` and, in the bonus, each `fork` fails in turn. The program must stop by itself within 3 seconds: a crash, a hang (threads started before the failure, waiting forever) or a process left running fails, with the line of your code whose call failed.
+**Faults:** the calls of a short run are counted first: a program with fewer threads, or processes, than its subject asks for fails, however right its log. Then each `malloc` (12 at most, from the first to the last), each `pthread_create` and, in the bonus, each `fork` fails in turn. The program must stop by itself within 3 seconds: a crash, a hang (threads started before the failure, waiting forever) or a process left running fails, with the line of your code whose call failed.
 
 **Thread checks:** a run to its count, a burnout alone, a burnout among others, under each tool. A data race, a lock order that can deadlock, a mutex misused, an invalid access, a leak fail.
 
