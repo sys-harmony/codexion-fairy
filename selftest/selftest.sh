@@ -7,8 +7,12 @@
 # one, or the folder SELFTEST_FIXTURES names. The header of a patch says:
 #   project: philo   it breaks philo/ (project/ otherwise)
 #   only: <runs>     the runs that show the bug, the only ones done (FAIRY_ONLY)
+#   flags: <flags>   what run.sh is given (-x)
+#   env: <NAME=...>  what is in its environment
+#   git: no          the project is not a git repository
 #   exit: 0          the bug only warns
 #   expect: <line>   a line the output must have
+#   never: <line>    a line it must not have
 # With SELFTEST_LOGS set to a folder, the trace of each run is kept there. The
 # scenarios where nobody may burn out run once (FAIRY_REPEAT=1). The projects
 # are in a folder whose name has a space: paths must come through whole.
@@ -31,7 +35,7 @@ export FAIRY_REPEAT=${FAIRY_REPEAT:-1}
 # check <case> [patch]: runs the tester, as cloned, on a git repository of the
 # reference project, the patch applied; says whether it did what was expected
 check() {
-    local name=$1 patch=${2:-} dir=$WORK/$1 want=0 only="" rc line issues=() project=project
+    local name=$1 patch=${2:-} dir=$WORK/$1 want=0 only="" flags="" env="" git="" rc line issues=() project=project
     [[ $name == reference-philo ]] && project=philo
     [[ -n $patch ]] && grep -q '^project: philo$' "$patch" && project=philo
     mkdir "$dir" && cp -R "$FIXTURES/$project/." "$dir" || return 1
@@ -40,12 +44,17 @@ check() {
         want=$(sed -n 's/^exit: //p' "$patch")
         want=${want:-1}
         only=$(sed -n 's/^only: //p' "$patch")
+        flags=$(sed -n 's/^flags: //p' "$patch")
+        env=$(sed -n 's/^env: //p' "$patch")
+        git=$(sed -n 's/^git: //p' "$patch")
     fi
-    git -C "$dir" init -q && git -C "$dir" add -A \
-        && git -C "$dir" -c user.name=selftest -c user.email=selftest@localhost commit -qm "$name" \
-        && mkdir "$dir/$TESTER" && tar -C "$REPO" --exclude=./selftest --exclude=./.git -cf - . | tar -xf - -C "$dir/$TESTER" \
+    if [[ $git != no ]]; then
+        git -C "$dir" init -q && git -C "$dir" add -A \
+            && git -C "$dir" -c user.name=selftest -c user.email=selftest@localhost commit -qm "$name" || return 1
+    fi
+    mkdir "$dir/$TESTER" && tar -C "$REPO" --exclude=./selftest --exclude=./.git -cf - . | tar -xf - -C "$dir/$TESTER" \
         || return 1
-    (cd "$dir" && FAIRY_ONLY=$only "./$TESTER/run.sh" ${SELFTEST_LOGS:+"--log=$SELFTEST_LOGS/$name.log"}) > "$dir.out" 2>&1
+    (cd "$dir" && env FAIRY_ONLY="$only" $env "./$TESTER/run.sh" $flags ${SELFTEST_LOGS:+"--log=$SELFTEST_LOGS/$name.log"}) > "$dir.out" 2>&1
     rc=$?
     [[ $rc -eq $want ]] || issues+=("exit status $rc, expected $want")
     # on the references, only the warnings that depend on the machine (its cores, its load)
@@ -55,6 +64,9 @@ check() {
     while IFS= read -r line; do
         grep -qF -- "$line" "$dir.out" || issues+=("missing: $line")
     done < <([[ -z $patch ]] || sed -n 's/^expect: //p' "$patch")
+    while IFS= read -r line; do
+        ! grep -qF -- "$line" "$dir.out" || issues+=("not expected: $line")
+    done < <([[ -z $patch ]] || sed -n 's/^never: //p' "$patch")
     if [[ ${#issues[@]} -eq 0 ]]; then
         printf '✔ %s\n' "$name"
         return 0
