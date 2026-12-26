@@ -14,6 +14,7 @@
 static const char	*g_args;
 static const char	*g_kind;
 static long			g_counts[3];	/* malloc, pthread_create, fork */
+static char			g_uncounted[96];	/* how the run that counts them ended, if they are unknown */
 
 /* "\n  malloc at fn (src/f.c:12)": the call that failed, from the addresses
  * fault.c left in path, or nothing. A program linked at a fixed address
@@ -82,7 +83,8 @@ static void	fail_one(void) {
 	free_run(&run);
 }
 
-/* Counts the calls of a run; 0 if it did not end by itself: they are unknown */
+/* Counts the calls of a run; 0 if they are unknown: they are written at exit,
+ * which a crash, a hang or _exit skips */
 static int	count(long counts[3]) {
 	char	path[] = "/tmp/codexion-fairy.countXXXXXX";
 	int		fd = mkstemp(path);
@@ -96,6 +98,12 @@ static int	count(long counts[3]) {
 	setenv("FAIRY_COUNT", path, 1);
 	run_program(NULL, g_args, 10000, &run);
 	unsetenv("FAIRY_COUNT");
+	if (run.timed_out)
+		snprintf(g_uncounted, sizeof(g_uncounted), "is still running after %ld ms", run.ms);
+	else if (WIFSIGNALED(run.status))
+		snprintf(g_uncounted, sizeof(g_uncounted), "crashes (%s)", strsignal(WTERMSIG(run.status)));
+	else
+		snprintf(g_uncounted, sizeof(g_uncounted), "ends without a return from main or a call to exit");
 	free_run(&run);
 	memset(counts, 0, 3 * sizeof(*counts));
 	if ((f = fopen(path, "r"))) {
@@ -107,6 +115,15 @@ static int	count(long counts[3]) {
 	unlink(path);
 	return known;
 }
+
+/* Without a count, there is no telling what to make fail: say so */
+static void	uncounted(void) {
+	warning("a normal run %s: its %s and failures were NOT checked", g_uncounted, g_philo == 2 ? "processes" : "threads");
+}
+
+static const t_test	g_uncounted_test[] = {
+	{"the calls of a normal run", uncounted},
+};
 
 /* A log can be right without a single thread: Codexion wants one per coder and
  * a separate one to monitor them, Philosophers one per philosopher, its bonus
@@ -146,9 +163,8 @@ int	main(void) {
 
 	fairy_setup();
 	g_args = g_philo ? "4 800 100 60 1" : "4 800 100 50 50 1 0 edf";
-	if (count(g_counts))
-		run_group(g_philo == 2 ? "processes" : "threads",
-			g_philo == 2 ? g_bonus_seats : g_philo ? g_philo_seats : g_seats, 1);
+	run_group(g_philo == 2 ? "processes" : "threads", !count(g_counts) ? g_uncounted_test
+		: g_philo == 2 ? g_bonus_seats : g_philo ? g_philo_seats : g_seats, 1);
 	for (int k = 0; k < 3; k++) {
 		long	n = g_counts[k];
 		int		tests = n < 12 ? (int)n : 12;

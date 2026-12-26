@@ -176,7 +176,7 @@ Warnings, for Codexion and Philosophers:
 
 **Drift and CPU:** 10 seconds with a margin of 10 ms, for a program that slips a little each round; and the CPU a quiet table of five burns: over half a core, it waits busy.
 
-**Faults:** the calls of a short run are counted first: a program with fewer threads, or processes, than its subject asks for fails, however right its log. Then each `malloc` (12 at most, from the first to the last), each `pthread_create` and, in the bonus, each `fork` fails in turn. The program must stop by itself within 3 seconds: a crash, a hang (threads started before the failure, waiting forever) or a process left running fails, with the line of your code whose call failed.
+**Faults:** the calls of a short run are counted first: a program with fewer threads, or processes, than its subject asks for fails, however right its log. If that run crashes or hangs, nothing can be counted: a warning says that this step checked nothing. Then each `malloc` (12 at most, from the first to the last), each `pthread_create` and, in the bonus, each `fork` fails in turn. The program must stop by itself within 3 seconds: a crash, a hang (threads started before the failure, waiting forever) or a process left running fails, with the line of your code whose call failed.
 
 **Thread checks:** a run to its count, a burnout alone, a burnout among others, under each tool. A data race, a lock order that can deadlock, a mutex misused, an invalid access, a leak fail.
 
