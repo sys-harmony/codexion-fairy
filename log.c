@@ -72,7 +72,7 @@ long	expected_ms(const char *args, t_expect expect) {
 	long		period;
 
 	parse_params(args, &p);
-	if (expect == REJECTS)
+	if (expect == REJECTS || expect == ENDS)
 		return 1000;
 	if (expect == KEEPS)
 		return 1500;
@@ -762,6 +762,13 @@ void	check_ending(const char *args, t_expect expect, const t_run *run) {
 			warning("exit status 0: an error usually gives another one");
 		if (!*run->out && !*run->err)
 			warning("refused without a word: say what is wrong");
+		return ;
+	}
+	if (expect == ENDS) {
+		if (run->timed_out)
+			fail("still running after %ld ms: with a count of zero, it is over before it starts", run->ms);
+		if (WEXITSTATUS(run->status) == 0 && *run->err)
+			warning("exit status 0 with a message on stderr: an error usually gives another one");
 		return ;
 	}
 	if (!*run->out && (expect == KEEPS || !run->timed_out)) {

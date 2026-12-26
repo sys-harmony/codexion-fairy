@@ -348,7 +348,7 @@ static void	run_test(const t_test *t) {
 	if (g_philo == 2)
 		check_semaphores(before, run.timed_out);
 	check_ending(t->args, t->expect, &run);
-	if (t->expect != REJECTS)
+	if (t->expect != REJECTS && t->expect != ENDS)
 		check_log(t->args, t->expect, t->tight, &run);
 	free_run(&run);
 }

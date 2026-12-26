@@ -157,7 +157,7 @@ Warnings, for Codexion and Philosophers:
 | 💥 Faults | a thread per coder and one to monitor them, a thread per philosopher, a process each in the bonus; then each `malloc`, `pthread_create` and `fork` of a short run failing in turn: no crash, no hang, no process left behind |
 | 🧵 Thread checks | ThreadSanitizer, Helgrind, DRD, AddressSanitizer and Valgrind's leak check, on short runs (Philosophers' at 60 ms or more, as its evaluation sheet asks) |
 
-**Invalid arguments:** too few, too many, negative, letters, a decimal, past `INT_MAX`, 2⁶⁴ + 10 (10 once wrapped), empty, zero coders, a scheduler other than `fifo` or `edf` (`EDF` included). The program must refuse them without running the simulation, crashing or hanging.
+**Invalid arguments:** too few, too many, negative, letters, a decimal, past `INT_MAX`, 2⁶⁴ + 10 (10 once wrapped), empty, zero coders, a scheduler other than `fifo` or `edf` (`EDF` included). The program must refuse them without running the simulation, crashing or hanging. A count of zero may be refused, or over at once.
 
 **The log**, line by line, whatever the scenario:
 

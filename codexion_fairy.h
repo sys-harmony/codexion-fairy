@@ -48,7 +48,8 @@ typedef enum e_expect {
 	BURNS,		// someone burns out, on time, and the program stops
 	KEEPS,		// no count: nobody burns out until the tester stops it
 	REJECTS,	// invalid arguments: no simulation, an error
-	ACCEPTS		// valid arguments: the simulation runs
+	ACCEPTS,	// valid arguments: the simulation runs
+	ENDS		// a count of zero: refused, or over at once
 }	t_expect;
 
 /* A test runs fn, or the program with args and checks its log against expect. */
