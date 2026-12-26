@@ -628,6 +628,40 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	free(w);
 }
 
+/*
+ * What no schedule excuses, however slow a thread is: a death right after that
+ * philosopher started to eat. The monitor read their last meal, gave the lock
+ * back, and declared them dead on what was no longer true. Right after: within
+ * a quarter of time_to_die, as a slow thread may itself say late that it eats.
+ */
+void	check_order(const char *args, const t_run *run) {
+	t_params	p;
+	long		*ate, ts;
+	const char	*what;
+	int			id;
+
+	parse_params(args, &p);
+	memset(&g_r, 0, sizeof(g_r));
+	if (!(ate = calloc(p.n + 1, sizeof(*ate))))
+		die("fairy: calloc");
+	for (const char *l = run->out, *e; (e = strchr(l, '\n')); l = e + 1) {
+		if (!parse_line(l, e - l, &ts, &id, &what) || id < 1 || id > p.n)
+			continue ;
+		for (int i = 0; i < 2; i++)
+			g_r.lines[i] = g_r.lines[i + 1], g_r.len[i] = g_r.len[i + 1];
+		g_r.lines[2] = l, g_r.len[2] = e - l;
+		if (is(what, e - what, g_words->work))
+			ate[id] = ts;
+		if (!is(what, e - what, g_words->end))
+			continue ;
+		if (ate[id] && ts - ate[id] < p.burnout / 4)
+			fail_at("%s %d %s %ld ms after it started %s: the lock must be held from the check to the %s",
+				g_words->who, id, g_words->end, ts - ate[id], g_words->working, g_philo ? "death" : "burnout");
+		break ;
+	}
+	free(ate);
+}
+
 /* ************************************************************************** */
 /*                    a log that is not quite the subject's                   */
 /* ************************************************************************** */

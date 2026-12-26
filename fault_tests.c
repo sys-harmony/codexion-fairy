@@ -7,6 +7,10 @@
  * the calls; past 12 of a kind, 12 of them, spread from the first to the last.
  * That count also tells whether the program has the threads, or the processes,
  * its subject asks for.
+ *
+ * And each thread made slow in turn: two of them, over and over, start to eat
+ * a few milliseconds before they would die. A race that hardly ever shows does
+ * then, in most runs.
  */
 
 #define SEATS	4	/* coders, or philosophers, in g_args */
@@ -155,16 +159,84 @@ static const t_test	g_bonus_seats[] = {
 	{"4 philosophers: a process each", seats},
 };
 
+/* A run with one thread slow: its log must still make sense */
+static void	slow_run(void) {
+	const char	*args = g_philo ? "2 125 60 60 10" : "2 125 60 30 30 10 0 edf";
+	t_run		run;
+
+	run_shown(args, LIVES, 4000, &run);
+	check_order(args, &run);
+	free_run(&run);
+}
+
+/* Several of them, as the race does not show each time: all at once, but for
+ * the bonus, whose runs would share their named semaphores. The first that
+ * fails is shown. */
+static void	slow_one(void) {
+	char	nth[16], text[4096];
+	FILE	*err[6];
+	pid_t	pid[6];
+	int		status, failed = 0;
+	size_t	n;
+
+	snprintf(nth, sizeof(nth), "%ld", g_current->ms);
+	setenv("FAIRY_SLOW", nth, 1);
+	*g_loose = 2;	/* its words are the format test's: read them loosely */
+	for (int i = 0; g_philo == 2 && i < 3; i++)
+		slow_run();
+	for (int i = 0; g_philo != 2 && i < 6; i++) {
+		if (!(err[i] = tmpfile()) || (pid[i] = fork()) < 0)
+			die("fairy: slow_one");
+		if (pid[i])
+			continue ;
+		dup2(fileno(err[i]), STDERR_FILENO);
+		slow_run();
+		_exit(0);
+	}
+	for (int i = 0; g_philo != 2 && i < 6; i++) {
+		if (waitpid(pid[i], &status, 0) == pid[i] && status && !failed++) {
+			rewind(err[i]);
+			n = fread(text, 1, sizeof(text) - 1, err[i]);
+			fprintf(stderr, "%.*s", (int)n, text);
+		}
+		fclose(err[i]);
+	}
+	if (failed)
+		_exit(1);
+}
+
+static const t_test	g_slow[] = {
+	{"the main thread, slow after each lock it gives back", slow_one, .ms = 0},
+	{"the 1st thread created, slow", slow_one, .ms = 1},
+	{"the 2nd thread created, slow", slow_one, .ms = 2},
+	{"the 3rd thread created, slow", slow_one, .ms = 3},
+	{"the 4th thread created, slow", slow_one, .ms = 4},
+};
+
+/* How many of them to try: a table of two has two threads fewer than g_args',
+ * a philosopher of the bonus has one, its monitor */
+static size_t	slow_ones(void) {
+	size_t	made = g_counts[1] > SEATS - 2 ? g_counts[1] - (SEATS - 2) : 0;
+
+	if (g_philo == 2)
+		return 2;
+	return made + 1 < ARRAY_SIZE(g_slow) ? made + 1 : ARRAY_SIZE(g_slow);
+}
+
 int	main(void) {
 	static const char	*kinds[] = {"malloc", "thread", "fork"};
 	static const char	*calls[] = {"malloc", "pthread_create", "fork"};
 	static const char	*titles[] = {"malloc fails", "pthread_create fails", "fork fails"};
 	char				names[3][12][64];
+	int					known;
 
 	fairy_setup();
 	g_args = g_philo ? "4 800 100 60 1" : "4 800 100 50 50 1 0 edf";
-	run_group(g_philo == 2 ? "processes" : "threads", !count(g_counts) ? g_uncounted_test
+	known = count(g_counts);
+	run_group(g_philo == 2 ? "processes" : "threads", !known ? g_uncounted_test
 		: g_philo == 2 ? g_bonus_seats : g_philo ? g_philo_seats : g_seats, 1);
+	if (known)
+		run_group("one slow thread", g_slow, slow_ones());
 	for (int k = 0; k < 3; k++) {
 		long	n = g_counts[k];
 		int		tests = n < 12 ? (int)n : 12;

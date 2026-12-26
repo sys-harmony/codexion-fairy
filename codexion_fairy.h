@@ -59,7 +59,7 @@ typedef struct s_test {
 	const char	*args;
 	t_expect	expect;
 	int			tight;		// margin of 10 ms or less: on a noisy machine, a burnout only warns
-	long		ms;			// KEEPS: how long it must run (1.5 s by default); a fault test: which call fails
+	long		ms;			// KEEPS: how long it must run (1.5 s by default); a fault test: which call fails, which thread is slow
 }	t_test;
 
 /* The words of a subject: Codexion's coders and dongles, or Philosophers'. */
@@ -125,6 +125,7 @@ void		check_format(const char *const *args);
 void		reword(t_run *run);
 void		check_log(const char *args, t_expect expect, int tight, const t_run *run);
 void		check_ending(const char *args, t_expect expect, const t_run *run);
+void		check_order(const char *args, const t_run *run);
 
 void		die(const char *what) __attribute__((noreturn));
 void		fail(const char *fmt, ...)
