@@ -49,12 +49,20 @@ static void	parse_params(const char *args, t_params *p) {
 	}
 }
 
+/* This machine's cores, or as many as FAIRY_CORES says (the selftest's CI has
+ * too few to judge a crowd) */
+static long	cores(void) {
+	const char	*s = getenv("FAIRY_CORES");
+
+	return s && atol(s) > 0 ? atol(s) : sysconf(_SC_NPROCESSORS_ONLN);
+}
+
 /* 50 threads or more on under a core for 25: the machine cannot be judged */
 int	too_few_cores(const char *args) {
 	t_params	p;
 
 	parse_params(args, &p);
-	return p.n >= 50 && sysconf(_SC_NPROCESSORS_ONLN) * 25 < p.n;
+	return p.n >= 50 && cores() * 25 < p.n;
 }
 
 /* How long the run should take at most, generously: the deadline is that
@@ -393,6 +401,73 @@ static int	is(const char *what, int len, const char *word) {
 	return (int)strlen(word) == len && !strncmp(what, word, len);
 }
 
+/* The median of n overruns, counted by their length: half last that or more */
+static long	median(const int *count, int n) {
+	long	ms = 0;
+
+	for (int seen = count[0]; n && seen * 2 < n; seen += count[ms])
+		ms++;
+	return ms;
+}
+
+/*
+ * Someone burnt out in a crowd, with a margin of 10 ms: the machine, or the
+ * program? A thread that wakes up late now and then leaves the median of the
+ * phases alone; a program whose sleeps are all too long does not. g_over is how
+ * long after the time asked half the compiles end, or half the debugs, the
+ * worse of the two (g_over_rest: the debugs); in the best of the runs noted, so
+ * that a machine that stalls once does not count. A phase still going on at the
+ * end counts once it is over its time.
+ */
+#define OVER_MAX	1000
+
+static long	g_over;
+static int	g_over_rest;
+
+void	note_overrun(const char *args, const t_run *run) {
+	static int	noted, count[2][OVER_MAX + 1];
+	int			n[2] = {0, 0}, id, state;
+	long		ts = 0, over, rest;
+	const char	*what;
+	t_params	p;
+	t_who		*w;
+
+	parse_params(args, &p);
+	memset(count, 0, sizeof(count));
+	if (!(w = calloc(p.n + 1, sizeof(*w))))
+		die("fairy: calloc");
+	for (const char *l = run->out, *e; *l; l = *e ? e + 1 : e) {
+		e = l + strcspn(l, "\n");
+		if (!parse_line(l, e - l, &ts, &id, &what) || id < 1 || id > p.n)
+			continue ;
+		state = is(what, e - what, g_words->work) ? WORK : is(what, e - what, g_words->rest) ? REST
+			: is(what, e - what, g_words->end) ? w[id].state : IDLE;
+		if (state == w[id].state)
+			continue ;
+		if (w[id].state == WORK || w[id].state == REST) {
+			over = ts - w[id].since - (w[id].state == WORK ? p.work : p.rest);
+			count[w[id].state == REST][over < 0 ? 0 : over > OVER_MAX ? OVER_MAX : over]++;
+			n[w[id].state == REST]++;
+		}
+		w[id].state = state;
+		w[id].since = ts;
+	}
+	for (id = 1; id <= p.n; id++) {
+		over = ts - w[id].since - (w[id].state == WORK ? p.work : p.rest);
+		if ((w[id].state != WORK && w[id].state != REST) || over <= 0)
+			continue ;
+		count[w[id].state == REST][over > OVER_MAX ? OVER_MAX : over]++;
+		n[w[id].state == REST]++;
+	}
+	free(w);
+	over = median(count[0], n[0]);
+	rest = median(count[1], n[1]);
+	if (!noted++ || (rest > over ? rest : over) < g_over) {
+		g_over_rest = rest > over;
+		g_over = g_over_rest ? rest : over;
+	}
+}
+
 /* Reads the whole log of a run against what the run must show. */
 void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	t_params	p;
@@ -409,10 +484,10 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	*g_excuse = '\0';
 	if (too_few_cores(args))
 		snprintf(g_excuse, sizeof(g_excuse), "%d %ss on %ld cores, too few to judge (a core for 25)", p.n,
-			g_words->who, sysconf(_SC_NPROCESSORS_ONLN));
+			g_words->who, cores());
 	else if (g_crowd && tight)
-		snprintf(g_excuse, sizeof(g_excuse), "a margin of 10 ms among %d %ss, hard to hold on any machine", p.n,
-			g_words->who);
+		snprintf(g_excuse, sizeof(g_excuse), "among %d %ss, late wake-ups or %ss taken late use up the 10 ms of margin",
+			p.n, g_words->who, g_words->thing);
 	for (int i = 0; i < 512; i++)
 		g_released[i] = -1;
 	if (!(w = calloc(p.n + 1, sizeof(*w))))
@@ -468,6 +543,12 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 		if (p.fifo)
 			warning("%s %d %s at %ld, with times this loose: the subject promises that nobody does under edf only",
 				g_words->who, burnt, g_words->end, burnt_at);
+		/* two phases in a row, 5 ms too long each: the margin is lost on any machine */
+		else if (tight && g_over > 5 + g_slack && !too_few_cores(args))
+			fail_at("%s %d %s at %ld, in three runs of three: half the %s last %ld ms or more, for %ld asked",
+				g_words->who, burnt, g_words->end, burnt_at, g_philo ? (g_over_rest ? "sleeps" : "meals")
+				: g_over_rest ? "debugs" : "compiles", (g_over_rest ? p.rest : p.work) + g_over,
+				g_over_rest ? p.rest : p.work);
 		else if (tight && g_slack > 3)
 			warning("%s %d %s at %ld: a margin of 10 ms or less, on a machine this noisy (%.1f ms)",
 				g_words->who, burnt, g_words->end, burnt_at, g_slack);
@@ -699,7 +780,7 @@ void	check_ending(const char *args, t_expect expect, const t_run *run) {
 	}
 	if (run->timed_out && too_few_cores(args)) {
 		warning("still running after %ld ms: on %ld cores, too few to judge (a core for 25 threads)",
-			run->ms, sysconf(_SC_NPROCESSORS_ONLN));
+			run->ms, cores());
 		return ;
 	}
 	if (run->timed_out)

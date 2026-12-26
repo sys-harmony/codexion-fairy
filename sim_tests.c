@@ -10,9 +10,10 @@
  *
  * Then a ladder, harder at each level, up to the limits of the evaluation
  * sheet (200 philosophers, nothing under 60 ms, applied to Codexion too):
- * it stops at the first level that is lost, a failure for small tables, a
- * warning for 50 threads or more with 10 ms of margin. Then 10 s with a margin of 10 ms,
- * for a drift, and the CPU a quiet table burns, for busy waiting.
+ * it stops at the first level that is lost: a failure, but with 10 ms of margin
+ * for 50 threads or more, where it only warns unless their phases are too long.
+ * Then 10 s with a margin of 10 ms, for a drift, and the CPU a quiet table
+ * burns, for busy waiting.
  *
  * Scenarios and ideas from LazyPhilosophersTester, 42PhilosophersHelper,
  * socrates and thales_tester.

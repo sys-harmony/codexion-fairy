@@ -186,6 +186,7 @@ finish() {
     else
         [[ $ko -gt 0 ]] && counts="$ko/$total tests"
         [[ $bad -gt 0 ]] && counts+="${counts:+ and }$bad/$runs Valgrind run$( ((runs > 1)) && echo s)"
+        [[ -n $stopped ]] && counts=""      # the runs beside it went on for a while: only luck tells how many failed
         box "$RED" "OH NO... YOU FAILED!"
         out '\n%s✘ %s%s · %s%s\n' "$RED" "$FAILED_STEPS" "${counts:+ · $counts failed}" "$secs" "$RESET"
         [[ -n $stopped ]] && out '%s-x: stopped at the first failure, what came after it did not run%s\n' "$DIM" "$RESET"

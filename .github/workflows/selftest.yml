@@ -8,10 +8,13 @@ on:
 
 jobs:
   selftest:
-    name: selftest (${{ matrix.os }}, ${{ matrix.awk }})
+    name: selftest (${{ matrix.os }}, ${{ matrix.awk }}, ${{ matrix.part }}/3)
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-22.04, ubuntu-latest]
+        # the cases mostly sleep, one after the other: three jobs share them
+        part: [1, 2, 3]
         # 22.04 with mawk, its default awk, as on 42's machines; the latest
         # Ubuntu with gawk
         include:
@@ -51,11 +54,12 @@ jobs:
       - name: Run the tester on its reference projects and on each bug
         run: codexion-fairy/selftest/selftest.sh
         env:
+          SELFTEST_PART: ${{ matrix.part }}/3
           SELFTEST_LOGS: ${{ runner.temp }}/traces
 
       - name: Keep the traces
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: traces-${{ matrix.os }}
+          name: traces-${{ matrix.os }}-${{ matrix.part }}
           path: ${{ runner.temp }}/traces
