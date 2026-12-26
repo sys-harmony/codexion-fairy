@@ -32,6 +32,7 @@ static const t_test	g_burnouts[] = {
 	{"4 600 400 100 100 3 0 edf · compiles too long for the others", .args = "4 600 400 100 100 3 0 edf", .expect = BURNS},
 	{"2 600 500 100 100 3 0 fifo", .args = "2 600 500 100 100 3 0 fifo", .expect = BURNS},
 	{"3 500 400 50 50 3 0 edf", .args = "3 500 400 50 50 3 0 edf", .expect = BURNS},
+	{"2 300 100 2000 100 3 0 edf · the other one debugs for 2 s", .args = "2 300 100 2000 100 3 0 edf", .expect = BURNS},
 	{"100 400 300 50 50 3 0 edf · 100 coders", .args = "100 400 300 50 50 3 0 edf", .expect = BURNS},
 };
 
@@ -92,6 +93,7 @@ static const t_test	g_deaths[] = {
 	{"3 500 400 60", .args = "3 500 400 60", .expect = BURNS},
 	{"5 800 600 100", .args = "5 800 600 100", .expect = BURNS},
 	{"5 800 400 300 2", .args = "5 800 400 300 2", .expect = BURNS},
+	{"2 300 100 2000 · the other one sleeps for 2 s", .args = "2 300 100 2000", .expect = BURNS},
 	{"100 400 300 60 · 100 philosophers", .args = "100 400 300 60", .expect = BURNS},
 };
 
@@ -103,6 +105,7 @@ static const t_test	g_lives[] = {
 	{"3 610 200 100 5", .args = "3 610 200 100 5", .expect = LIVES, .tight = 1},
 	{"2 410 200 200 5", .args = "2 410 200 200 5", .expect = LIVES, .tight = 1},
 	{"5 800 200 200 1 · stops at one meal each", .args = "5 800 200 200 1", .expect = LIVES},
+	{"5 10000 200 200 1 · stops long before a death", .args = "5 10000 200 200 1", .expect = LIVES},
 	{"5 800 200 200 · no count: runs until stopped", .args = "5 800 200 200", .expect = KEEPS},
 	{"4 410 200 200 · no count", .args = "4 410 200 200", .expect = KEEPS, .tight = 1},
 };

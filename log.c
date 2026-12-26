@@ -106,6 +106,7 @@ typedef struct s_reader {
 }	t_reader;
 
 static t_reader	g_r;
+static long		g_fed;		/* when the last one to reach its count is through with it */
 static int		g_crowd;	/* 50 threads or more: a late wake-up is the machine's */
 static char		g_excuse[128];	/* why upper bounds of time only warn in this run, if they do: a
 								 * crowd, with a margin of 10 ms or on under a core for 25 threads */
@@ -306,8 +307,9 @@ static void	works(t_who *w, int n, int id, long ts, const t_params *p) {
 		check_turn(w, id, p);
 	me->state = WORK;
 	me->since = me->last = ts;
-	me->count++;
 	me->done = 0;
+	if (++me->count == p->count)
+		g_fed = ts + p->work;
 }
 
 static void	rests(t_who *w, int n, int id, long ts, const t_params *p) {
@@ -468,6 +470,14 @@ void	note_overrun(const char *args, const t_run *run) {
 	}
 }
 
+/* The simulation is over at end: so is the program, within a second. One that
+ * sleeps in one go does not see the end, and the exit waits for it. */
+static void	check_exit(long end, const char *what, const t_run *run) {
+	if (!run->timed_out && run->ms - end > 1000)
+		warning("exits %ld ms after %s at %ld: a long sleep in one go does not see that it is over",
+			run->ms - end, what, end);
+}
+
 /* Reads the whole log of a run against what the run must show. */
 void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	t_params	p;
@@ -480,6 +490,7 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	if (p.n >= 50 && g_slack_heavy > g_slack)
 		g_slack = g_slack_heavy;	/* in the test's own process: for this run only */
 	memset(&g_r, 0, sizeof(g_r));
+	g_fed = 0;
 	g_crowd = p.n >= 50;
 	*g_excuse = '\0';
 	if (too_few_cores(args))
@@ -538,6 +549,8 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 			prev, run->ms);
 	if (expect == BURNS && !burnt)
 		fail_at("nobody %s: with these times, someone must", g_words->end);
+	if (expect == BURNS)
+		check_exit(burnt_at, g_philo ? "the death" : "the burnout", run);
 	if ((expect == LIVES || expect == KEEPS) && burnt) {
 		*g_beaten = g_crowd;
 		if (p.fifo)
@@ -569,6 +582,7 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 				fail_at("stopped before every %s %s %ld times: %s %d %s %d time%s", g_words->who,
 					g_philo ? "ate" : "compiled", p.count, g_words->who, i,
 					g_philo ? "ate" : "compiled", w[i].count, w[i].count == 1 ? "" : "s");
+		check_exit(g_fed, g_philo ? "the last meal asked, over" : "the last compile asked, over", run);
 	}
 	free(w);
 }

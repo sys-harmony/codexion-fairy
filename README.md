@@ -127,6 +127,7 @@ Warnings, for Codexion and Philosophers:
 - what this machine may be to blame for: a burnout announced over 10 ms late but within the tolerance measured here, a sleep that wakes up late, a burnout with a margin of 10 ms or less when the machine is too noisy, too busy or short of cores to tell, or among 50 threads or more whose phases last what was asked
 - timestamps that go back: the time is not taken under the print lock
 - a program that burns over half a core on a quiet table (busy waiting), or someone done more than twice over the count
+- a program that exits over a second after the end: a thread that sleeps in one go does not see it
 - a burnout under `fifo`: the subject guarantees liveness under `edf` only
 - invalid arguments refused with exit status 0, or without a word; in Philosophers, anything about them (its subject says nothing)
 - a condition variable signalled without its mutex held (legal, often a bug)
