@@ -127,11 +127,13 @@ Warnings, for Codexion and Philosophers:
 - what this machine may be to blame for: a burnout announced over 10 ms late but within the tolerance measured here, a sleep that wakes up late, a burnout with a margin of 10 ms or less when the machine is too noisy, too busy or short of cores to tell, or among 50 threads or more whose phases last what was asked
 - timestamps that go back: the time is not taken under the print lock
 - a program that burns over half a core on a quiet table (busy waiting), or someone done more than twice over the count
+- at an even table, rounds longer than they need to be: they use up the margin a little each time
+- a program that exits over a second after the end: a thread that sleeps in one go does not see it
 - a burnout under `fifo`: the subject guarantees liveness under `edf` only
 - invalid arguments refused with exit status 0, or without a word; in Philosophers, anything about them (its subject says nothing)
 - a condition variable signalled without its mutex held (legal, often a bug)
 - a bonus whose log gets lost through a pipe (`| cat`, `> file`): a philosopher killed loses what `printf` still held
-- semaphores the bonus leaves in `/dev/shm` when it ends by itself (removed after each run, so that the next one starts clean)
+- semaphores the bonus leaves in `/dev/shm` when it ends by itself (removed after each run, so that the next one starts clean; those another program uses are left alone)
 - memory still held at exit (Valgrind's *still reachable*)
 - no `heap`, `sift` or `priority` in the code or the names of its files, comments aside: your evaluator will look for the priority queue
 - a README that is not in English, or does not look like the subject's description; a `static` variable outside any function
@@ -154,10 +156,10 @@ Warnings, for Codexion and Philosophers:
 | 🧮 Priority queue | Codexion: a heap of your own, by its name (warning) |
 | ⏳ Timing | how late this machine wakes a thread that sleeps 1 ms, among 16 threads and among 200: the tolerance the timing checks add; whether something else keeps the CPU busy |
 | 🧪 Tests | invalid arguments, the log's format, then the scenarios below, their log read back |
-| 💥 Faults | a thread per coder and one to monitor them, a thread per philosopher, a process each in the bonus; then each `malloc`, `pthread_create` and `fork` of a short run failing in turn: no crash, no hang, no process left behind |
+| 💥 Faults | a thread per coder and one to monitor them, a thread per philosopher, a process each in the bonus; each thread slowed down in turn; then each `malloc`, `pthread_create` and `fork` of a short run failing in turn: no crash, no hang, no process left behind |
 | 🧵 Thread checks | ThreadSanitizer, Helgrind, DRD, AddressSanitizer and Valgrind's leak check, on short runs (Philosophers' at 60 ms or more, as its evaluation sheet asks) |
 
-**Invalid arguments:** too few, too many, negative, letters, a decimal, past `INT_MAX`, 2⁶⁴ + 10 (10 once wrapped), empty, zero coders, a scheduler other than `fifo` or `edf` (`EDF` included). The program must refuse them without running the simulation, crashing or hanging.
+**Invalid arguments:** too few, too many, negative, letters, a decimal, past `INT_MAX`, 2⁶⁴ + 10 (10 once wrapped), empty, zero coders, a scheduler other than `fifo` or `edf` (`EDF` included). The program must refuse them without running the simulation, crashing or hanging. A count of zero may be refused, or over at once.
 
 **The log**, line by line, whatever the scenario:
 
@@ -168,15 +170,17 @@ Warnings, for Codexion and Philosophers:
 - a burnout is announced within 10 ms of the deadline (last compile start + `time_to_burnout`), plus the machine's tolerance, and nobody outlives theirs
 - the program stops once everyone reached the count, and everyone did; without a count, it never goes silent
 
-**Scenarios:** nine that must end in a burnout (one coder alone, a compile longer than the deadline, a cooldown that makes the times impossible, 100 coders...), eight where nobody may burn out under `edf`, two under `fifo`. For Philosophers, the evaluation's classics and those of the other testers: ten deaths, nine where nobody dies. Where nobody may burn out, each runs twice: a race does not show every time.
+**Scenarios:** ten that must end in a burnout (one coder alone, a compile longer than the deadline, a cooldown that makes the times impossible, 100 coders...), nine where nobody may burn out under `edf`, two under `fifo`. For Philosophers, the evaluation's classics and those of the other testers: eleven deaths, eleven where nobody dies. Where nobody may burn out, each runs twice: a race does not show every time.
 
 **Arbitration:** two coders and a long cooldown, so that both wait in the queue when the dongles come back. Whoever waited first must be served, under `fifo` as under `edf`: the first to ask also has the nearest deadline. A log cannot tell the two schedulers apart, nor who waits for which dongle at a larger table: that part is for your evaluator. They rarely differ anyway: every coder has the same times and asks right after refactoring, so whoever asks first always has the nearest deadline. A program that asks for both dongles at once serves the same order under both, and so do the scenarios here; they part only at the second dongle of a program that takes one, then waits for the other, and even there only in corner cases (no refactoring time and a long cooldown).
 
 **The ladder:** ten levels, each harder than the last, up to the limits of Philosophers' evaluation sheet, 200 philosophers and nothing under 60 ms (Codexion has no published sheet). It goes from `5 800 200 200 200 5 0 edf` to `200 190 60 60 60 5 0 edf`, through 50, then 200 threads and margins of 10 ms, stops at the first level lost and says how many it climbed. The last three put 50 threads or more on a margin of 10 ms, where a single late wake-up is enough for a burnout: each is tried three times. If someone burns out every time, the median of the phases tells why: when half the compiles (or the debugs) last over 5 ms too long, plus the machine's tolerance, in each of the three runs, the program sleeps too long and the level fails; otherwise it only warns. There, the same program may pass on one run and not on the next: that is a measure, not a verdict. It also takes a core for 25 threads to judge (200 on 8 cores, as on 42's machines): with fewer, a burnout there only warns.
 
-**Drift and CPU:** 10 seconds with a margin of 10 ms, for a program that slips a little each round; and the CPU a quiet table of five burns: over half a core, it waits busy.
+**Drift and CPU:** 10 seconds with a margin of 10 ms, for a program that slips a little each round. The time between two meals is measured there too: at an even table, neighbours take turns, so two meals, or a meal and a sleep, are all a round needs. A program that thinks for 3 ms more survives among 4 philosophers, but has lost a third of its margin among 200. And the CPU a quiet table of five burns: over half a core, it waits busy.
 
 **Faults:** the calls of a short run are counted first: a program with fewer threads, or processes, than its subject asks for fails, however right its log. If that run crashes or hangs, nothing can be counted: a warning says that this step checked nothing. Then each `malloc` (12 at most, from the first to the last), each `pthread_create` and, in the bonus, each `fork` fails in turn. The program must stop by itself within 3 seconds: a crash, a hang (threads started before the failure, waiting forever) or a process left running fails, with the line of your code whose call failed.
+
+**One slow thread:** at a table of two where everyone eats 5 ms before they would die, one thread at a time loses the CPU for 5 to 15 ms whenever it gives a lock back, as the scheduler may decide. A monitor that reads the last meal, unlocks, then declares the death is caught there: the log says that a philosopher eats, then dies a few milliseconds later. On its own, that race hardly ever shows, and no thread checker reports it: every access is under a lock.
 
 **Thread checks:** a run to its count, a burnout alone, a burnout among others, under each tool. A data race, a lock order that can deadlock, a mutex misused, an invalid access, a leak fail.
 

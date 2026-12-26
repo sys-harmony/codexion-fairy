@@ -3,7 +3,8 @@
 /*
  * Invalid arguments: Codexion must refuse them, without running the
  * simulation, nor crashing, nor hanging. Philosophers says nothing of them:
- * there, what goes wrong only warns. The wrapping numbers come from
+ * there, what goes wrong only warns. A count of zero may be refused, or over
+ * at once: both make sense. The wrapping numbers come from
  * 42PhilosophersHelper.
  */
 
@@ -26,6 +27,7 @@ static const t_test	g_codexion[] = {
 	{"letters after the compiles", .args = "4 800 200 200 200 5x 0 edf", .expect = REJECTS},
 	{"an empty argument", .args = "4 '' 200 200 200 5 0 edf", .expect = REJECTS},
 	{"zero coders", .args = "0 800 200 200 200 5 0 edf", .expect = REJECTS},
+	{"zero compiles: refused, or over at once", .args = "4 800 200 200 200 0 0 edf", .expect = ENDS},
 	{"scheduler EDF, in capitals", .args = "4 800 200 200 200 5 0 EDF", .expect = REJECTS},
 	{"scheduler rr", .args = "4 800 200 200 200 5 0 rr", .expect = REJECTS},
 	{"scheduler empty", .args = "4 800 200 200 200 5 0 ''", .expect = REJECTS},
@@ -47,6 +49,7 @@ static const t_test	g_philosophers[] = {
 	{"letters after the meals", .args = "5 800 200 200 5fs", .expect = REJECTS},
 	{"an empty argument", .args = "5 '' 200 200", .expect = REJECTS},
 	{"zero philosophers", .args = "0 800 200 200", .expect = REJECTS},
+	{"zero meals: refused, or over at once", .args = "5 800 200 200 0", .expect = ENDS},
 };
 
 int	main(void) {

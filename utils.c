@@ -226,6 +226,33 @@ static void	semaphores(char *buf, size_t size) {
 		closedir(d);
 }
 
+/* Does a living process have it open? The run is over: it is another program's,
+ * which happened to start meanwhile. By its inode: sem_open creates it under
+ * a temporary name, the one that /proc shows. */
+static int	in_use(const char *sem_path) {
+	DIR				*d = opendir("/proc");
+	struct dirent	*e;
+	struct stat		st;
+	char			path[300], line[4400];
+	unsigned long	inode;
+	int				found = 0;
+	FILE			*f;
+
+	if (stat(sem_path, &st) < 0)
+		st.st_ino = 0;
+	while (d && !found && (e = readdir(d))) {
+		snprintf(path, sizeof(path), "/proc/%s/maps", e->d_name);
+		if (!isdigit((unsigned char)*e->d_name) || !(f = fopen(path, "r")))
+			continue ;
+		while (!found && fgets(line, sizeof(line), f))
+			found = strstr(line, "/dev/shm/sem.") && sscanf(line, "%*s %*s %*s %*s %lu", &inode) == 1 && inode == st.st_ino;
+		fclose(f);
+	}
+	if (d)
+		closedir(d);
+	return found;
+}
+
 /* The semaphores a run created and did not unlink: unlinked, so that the next
  * run starts clean, and named in a warning, unless the tester killed the
  * program (killed) before it could. */
@@ -242,9 +269,11 @@ static void	check_semaphores(const char *before, int killed) {
 		/* "sem.XXXXXX": glibc's temporary file, from a process killed inside sem_open */
 		if (strstr(before, key) || (strlen(s) == 10 && strspn(s + 4, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") == 6))
 			continue ;
+		snprintf(path, sizeof(path), "/dev/shm/%s", s);
+		if (in_use(path))
+			continue ;
 		if (count++ < 3)
 			n += snprintf(left + n, sizeof(left) - n, "%s%s", n ? ", " : "", s + 4);
-		snprintf(path, sizeof(path), "/dev/shm/%s", s);
 		unlink(path);
 	}
 	if (count > 3)
@@ -319,7 +348,7 @@ static void	run_test(const t_test *t) {
 	if (g_philo == 2)
 		check_semaphores(before, run.timed_out);
 	check_ending(t->args, t->expect, &run);
-	if (t->expect != REJECTS)
+	if (t->expect != REJECTS && t->expect != ENDS)
 		check_log(t->args, t->expect, t->tight, &run);
 	free_run(&run);
 }

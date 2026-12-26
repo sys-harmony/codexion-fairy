@@ -1197,7 +1197,7 @@ for p in $PARTS; do
     for kind in g tsan asan fault; do
         case $kind in
             g) flags=() ;; tsan) flags=($TSAN) ;; asan) flags=($ASAN) ;;
-            fault) flags=("$TESTER/fault.c" -Wl,--wrap=malloc,--wrap=pthread_create,--wrap=fork) ;;
+            fault) flags=("$TESTER/fault.c" -Wl,--wrap=malloc,--wrap=pthread_create,--wrap=fork,--wrap=pthread_mutex_unlock,--wrap=sem_post) ;;
         esac
         [[ $kind != g && ${#flags[@]} -eq 0 ]] && continue
         [[ $kind == tsan && $name == philo_bonus ]] && continue
