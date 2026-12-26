@@ -271,19 +271,23 @@ static long	burnt_at(const t_run *run) {
 }
 
 /* Runs a test again, twice at most, while someone burns out among 50 threads
- * or more with a margin of 10 ms: one late wake-up may be the machine's. */
+ * or more with a margin of 10 ms: one late wake-up may be the machine's. If
+ * someone does each time, check_log tells whose fault it is. */
 static void	run_again(const t_test *t, long deadline, t_run *run) {
 	long	at = burnt_at(run), first = at;
 	int		runs = 1;
 
 	if (!t->tight || t->expect != LIVES || atoi(t->args) < 50)
 		return ;
-	for (; at >= 0 && runs < 3; runs++) {
+	for (; at >= 0; runs++) {
+		note_overrun(t->args, run);
+		if (runs == 3)
+			return ;
 		free_run(run);
 		run_shown(t->args, t->expect, deadline, run);
 		at = burnt_at(run);
 	}
-	if (first >= 0 && at < 0)
+	if (first >= 0)
 		warning("someone %s at %ld, in %d run%s of %d: among %d threads, a late wake-up uses up the 10 ms of margin",
 			g_words->end, first, runs - 1, runs > 2 ? "s" : "", runs, atoi(t->args));
 }

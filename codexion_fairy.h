@@ -119,6 +119,7 @@ void		free_run(t_run *run);
 // log.c: what a run shows
 long		expected_ms(const char *args, t_expect expect);
 int			too_few_cores(const char *args);
+void		note_overrun(const char *args, const t_run *run);
 void		check_format(const char *const *args);
 void		reword(t_run *run);
 void		check_log(const char *args, t_expect expect, int tight, const t_run *run);

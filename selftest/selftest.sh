@@ -50,7 +50,7 @@ check() {
     [[ $rc -eq $want ]] || issues+=("exit status $rc, expected $want")
     # on the references, only the warnings that depend on the machine (its cores, its load)
     [[ -n $patch ]] || ! grep '⚠' "$dir.out" | grep -v '^⚠ warnings above' \
-        | grep -qvE 'too few to judge|a late wake-up uses up|hard to hold on any machine|on a machine this noisy|a busy machine|keeps .* of the CPU busy' \
+        | grep -qvE 'too few to judge|a late wake-up uses up|late wake-ups or .* taken late|on a machine this noisy|a busy machine|keeps .* of the CPU busy' \
         || issues+=("warnings on the reference")
     while IFS= read -r line; do
         grep -qF -- "$line" "$dir.out" || issues+=("missing: $line")
