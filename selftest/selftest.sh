@@ -13,9 +13,10 @@
 #   exit: 0          the bug only warns
 #   expect: <line>   a line the output must have
 #   never: <line>    a line it must not have
-# With SELFTEST_LOGS set to a folder, the trace of each run is kept there. The
-# scenarios where nobody may burn out run once (FAIRY_REPEAT=1). The projects
-# are in a folder whose name has a space: paths must come through whole.
+# SELFTEST_PART=2/3 runs one case in three, from the second: the CI shares them
+# out so. With SELFTEST_LOGS set to a folder, the trace of each run is kept
+# there. The scenarios where nobody may burn out run once (FAIRY_REPEAT=1). The
+# projects are in a folder whose name has a space: paths must come through whole.
 
 set -u
 
@@ -31,6 +32,8 @@ WORK=$(mktemp -d "/tmp/$TESTER selftest.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 [[ -z ${SELFTEST_LOGS:-} ]] || mkdir -p "$SELFTEST_LOGS" || exit 1
 export FAIRY_REPEAT=${FAIRY_REPEAT:-1}
+PART=${SELFTEST_PART:-1/1}
+[[ $PART =~ ^([1-9])/([1-9])$ && ${PART%/*} -le ${PART#*/} ]] || { echo "$0: SELFTEST_PART=$PART: 1/3, 2/3 or 3/3 expected, for three parts" >&2; exit 2; }
 
 # check <case> [patch]: runs the tester, as cloned, on a git repository of the
 # reference project, the patch applied; says whether it did what was expected
@@ -80,7 +83,8 @@ check() {
 failed=0
 cases=("$@")
 [[ $# -gt 0 ]] || cases=(reference reference-philo $(cd "$FIXTURES/bugs" && ls *.patch | sed 's/\.patch$//'))
-for name in "${cases[@]}"; do
+for ((i = ${PART%/*} - 1; i < ${#cases[@]}; i += ${PART#*/})); do
+    name=${cases[i]}
     if [[ $name == reference* ]]; then check "$name"; else check "$name" "$FIXTURES/bugs/$name.patch"; fi || failed=1
 done
 exit $failed
