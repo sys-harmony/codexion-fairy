@@ -131,7 +131,7 @@ Warnings, for Codexion and Philosophers:
 - invalid arguments refused with exit status 0, or without a word; in Philosophers, anything about them (its subject says nothing)
 - a condition variable signalled without its mutex held (legal, often a bug)
 - a bonus whose log gets lost through a pipe (`| cat`, `> file`): a philosopher killed loses what `printf` still held
-- semaphores the bonus leaves in `/dev/shm` when it ends by itself (removed after each run, so that the next one starts clean)
+- semaphores the bonus leaves in `/dev/shm` when it ends by itself (removed after each run, so that the next one starts clean; those another program uses are left alone)
 - memory still held at exit (Valgrind's *still reachable*)
 - no `heap`, `sift` or `priority` in the code or the names of its files, comments aside: your evaluator will look for the priority queue
 - a README that is not in English, or does not look like the subject's description; a `static` variable outside any function
