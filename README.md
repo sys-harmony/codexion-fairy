@@ -127,6 +127,7 @@ Warnings, for Codexion and Philosophers:
 - what this machine may be to blame for: a burnout announced over 10 ms late but within the tolerance measured here, a sleep that wakes up late, a burnout with a margin of 10 ms or less when the machine is too noisy, too busy or short of cores to tell, or among 50 threads or more whose phases last what was asked
 - timestamps that go back: the time is not taken under the print lock
 - a program that burns over half a core on a quiet table (busy waiting), or someone done more than twice over the count
+- at an even table, rounds longer than they need to be: they use up the margin a little each time
 - a program that exits over a second after the end: a thread that sleeps in one go does not see it
 - a burnout under `fifo`: the subject guarantees liveness under `edf` only
 - invalid arguments refused with exit status 0, or without a word; in Philosophers, anything about them (its subject says nothing)
@@ -175,7 +176,7 @@ Warnings, for Codexion and Philosophers:
 
 **The ladder:** ten levels, each harder than the last, up to the limits of Philosophers' evaluation sheet, 200 philosophers and nothing under 60 ms (Codexion has no published sheet). It goes from `5 800 200 200 200 5 0 edf` to `200 190 60 60 60 5 0 edf`, through 50, then 200 threads and margins of 10 ms, stops at the first level lost and says how many it climbed. The last three put 50 threads or more on a margin of 10 ms, where a single late wake-up is enough for a burnout: each is tried three times. If someone burns out every time, the median of the phases tells why: when half the compiles (or the debugs) last over 5 ms too long, plus the machine's tolerance, in each of the three runs, the program sleeps too long and the level fails; otherwise it only warns. There, the same program may pass on one run and not on the next: that is a measure, not a verdict. It also takes a core for 25 threads to judge (200 on 8 cores, as on 42's machines): with fewer, a burnout there only warns.
 
-**Drift and CPU:** 10 seconds with a margin of 10 ms, for a program that slips a little each round; and the CPU a quiet table of five burns: over half a core, it waits busy.
+**Drift and CPU:** 10 seconds with a margin of 10 ms, for a program that slips a little each round. The time between two meals is measured there too: at an even table, neighbours take turns, so two meals, or a meal and a sleep, are all a round needs. A program that thinks for 3 ms more survives among 4 philosophers, but has lost a third of its margin among 200. And the CPU a quiet table of five burns: over half a core, it waits busy.
 
 **Faults:** the calls of a short run are counted first: a program with fewer threads, or processes, than its subject asks for fails, however right its log. If that run crashes or hangs, nothing can be counted: a warning says that this step checked nothing. Then each `malloc` (12 at most, from the first to the last), each `pthread_create` and, in the bonus, each `fork` fails in turn. The program must stop by itself within 3 seconds: a crash, a hang (threads started before the failure, waiting forever) or a process left running fails, with the line of your code whose call failed.
 

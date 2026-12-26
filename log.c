@@ -278,6 +278,53 @@ static void	check_turn(const t_who *w, int id, const t_params *p) {
 		3 - id, since);
 }
 
+#define OVER_MAX	1000
+
+/* The median of n overruns, counted by their length: half last that or more */
+static long	median(const int *count, int n) {
+	long	ms = 0;
+
+	for (int seen = count[0]; n && seen * 2 < n; seen += count[ms])
+		ms++;
+	return ms;
+}
+
+/*
+ * At an even table, neighbours take turns: from a meal to the next, a round
+ * needs two meals, or its own phases when they last longer. All it takes over
+ * that comes off the margin, a little at every round: time spent thinking that
+ * such a table does not need, or sleeps too long. Nobody dies of it among 4;
+ * among 200, there is nothing left for a late wake-up.
+ */
+static int	g_rounds[OVER_MAX + 1];	/* how many took so many ms over that */
+
+static long	shortest_round(const t_params *p) {
+	long	turns = 2 * (p->work + p->cooldown), own = p->work + p->rest + p->idle;
+
+	return turns > own ? turns : own;
+}
+
+static void	note_round(long took, const t_params *p) {
+	long	over = took - shortest_round(p);
+
+	g_rounds[over < 0 ? 0 : over > OVER_MAX ? OVER_MAX : over]++;
+}
+
+/* Enough rounds for a median that no late wake-up moves: the drift run */
+static void	check_rounds(const t_params *p) {
+	long	least = shortest_round(p), over;
+	int		n = 0;
+
+	for (int i = 0; i <= OVER_MAX; i++)
+		n += g_rounds[i];
+	over = median(g_rounds, n);
+	if (n < 50 || g_crowd || p->n % 2 || over <= g_slack || over * 4 <= p->burnout - least)
+		return ;
+	warning("half the rounds take %ld ms or more, for %ld at least: %ld of the %ld ms of margin are lost each time"
+		" (time spent %s at an even table, or sleeps too long?)", least + over, least, over, p->burnout - least,
+		g_philo ? "thinking" : "waiting");
+}
+
 static void	works(t_who *w, int n, int id, long ts, const t_params *p) {
 	t_who	*me = &w[id];
 
@@ -305,6 +352,8 @@ static void	works(t_who *w, int n, int id, long ts, const t_params *p) {
 	}
 	if (n == 2 && !g_philo)
 		check_turn(w, id, p);
+	if (me->count)
+		note_round(ts - me->last, p);
 	me->state = WORK;
 	me->since = me->last = ts;
 	me->done = 0;
@@ -403,15 +452,6 @@ static int	is(const char *what, int len, const char *word) {
 	return (int)strlen(word) == len && !strncmp(what, word, len);
 }
 
-/* The median of n overruns, counted by their length: half last that or more */
-static long	median(const int *count, int n) {
-	long	ms = 0;
-
-	for (int seen = count[0]; n && seen * 2 < n; seen += count[ms])
-		ms++;
-	return ms;
-}
-
 /*
  * Someone burnt out in a crowd, with a margin of 10 ms: the machine, or the
  * program? A thread that wakes up late now and then leaves the median of the
@@ -421,8 +461,6 @@ static long	median(const int *count, int n) {
  * that a machine that stalls once does not count. A phase still going on at the
  * end counts once it is over its time.
  */
-#define OVER_MAX	1000
-
 static long	g_over;
 static int	g_over_rest;
 
@@ -490,6 +528,7 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	if (p.n >= 50 && g_slack_heavy > g_slack)
 		g_slack = g_slack_heavy;	/* in the test's own process: for this run only */
 	memset(&g_r, 0, sizeof(g_r));
+	memset(g_rounds, 0, sizeof(g_rounds));
 	g_fed = 0;
 	g_crowd = p.n >= 50;
 	*g_excuse = '\0';
@@ -547,6 +586,8 @@ void	check_log(const char *args, t_expect expect, int tight, const t_run *run) {
 	if (expect == KEEPS && !burnt && run->ms - prev > p.burnout + 100)
 		fail_at("silent after %ld, until the tester stopped it at %ld: someone must eat or die in between",
 			prev, run->ms);
+	if (tight)
+		check_rounds(&p);
 	if (expect == BURNS && !burnt)
 		fail_at("nobody %s: with these times, someone must", g_words->end);
 	if (expect == BURNS)
